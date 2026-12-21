@@ -36,5 +36,8 @@ shoot() { # scheme, udid, app path, bundle id, output name
 
 phone=$(pick iphonesimulator iOS '^iPhone \d+ Pro$')
 watch=$(pick watchsimulator watchOS '^Apple Watch Series \d+ \(46mm\)$')
+# Booting is slow, so start both now and let them come up during the builds.
+xcrun simctl boot "$phone"
+xcrun simctl boot "$watch"
 shoot Lifting "$phone" "$DERIVED/Build/Products/Debug-iphonesimulator/Lifting.app" com.schran.lifting iphone
 shoot LiftingWatch "$watch" "$DERIVED/Build/Products/Debug-watchsimulator/LiftingWatch.app" com.schran.lifting.watchkitapp watch
