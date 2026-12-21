@@ -1,5 +1,6 @@
 # Small App Store Connect API client, standard library only.
 #   ruby scripts/asc.rb mask                  hide account holder names from the public build log
+#   ruby scripts/asc.rb signing               count certificates and list app capabilities
 #   ruby scripts/asc.rb wait BUILD_NUMBER     wait until Apple has processed the build
 # Needs ASC_KEY_PATH, ASC_KEY_ID and ASC_ISSUER_ID. Never print raw API responses: they can
 # contain names and email addresses.
@@ -39,6 +40,15 @@ when "mask"
        .compact.map(&:strip).reject { |v| v.length < 3 }.uniq
        .each { |v| puts "::add-mask::#{v}" }
   puts "API key works. Account names are hidden from this log."
+when "signing"
+  # Types and counts only: certificate names contain the holder's name.
+  types = get("certificates", "limit" => 200).map { |c| c.dig("attributes", "certificateType") }
+  puts "Certificates: #{types.tally.map { |type, n| "#{type} x#{n}" }.sort.join(", ")}"
+  get("bundleIds", "filter[identifier]" => BUNDLE_ID, "limit" => 200).each do |id|
+    capabilities = get("bundleIds/#{id["id"]}/bundleIdCapabilities")
+    puts "#{id.dig("attributes", "identifier")}: " +
+         capabilities.map { |c| c.dig("attributes", "capabilityType") }.sort.join(", ")
+  end
 when "wait"
   build = ARGV.fetch(1)
   app = get("apps", "filter[bundleId]" => BUNDLE_ID).find { |a| a.dig("attributes", "bundleId") == BUNDLE_ID }
@@ -55,5 +65,5 @@ when "wait"
     sleep 30
   end
 else
-  abort "usage: asc.rb mask | wait BUILD_NUMBER"
+  abort "usage: asc.rb mask | signing | wait BUILD_NUMBER"
 end
