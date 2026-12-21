@@ -3,10 +3,10 @@ name: Lifting
 options:
   bundleIdPrefix: com.schran
   createIntermediateGroups: true
-  # Provisional minimum versions. This is the only place they are set.
+  # Minimum versions. Keep Packages/Progression/Package.swift in step.
   deploymentTarget:
-    iOS: "18.0"
-    watchOS: "11.0"
+    iOS: "27.0"
+    watchOS: "27.0"
 settings:
   base:
     MARKETING_VERSION: "0.1.0"
