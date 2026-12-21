@@ -2,6 +2,7 @@
 
 A native iPhone and Apple Watch app for logging strength training. Early development: the apps are currently blank.
 
+- [PROGRAM.md](PROGRAM.md): the training program the app follows
 - `App/`, `Watch/`, `Shared/`: the SwiftUI apps
 - `Packages/Progression/`: progression logic, with no UI code
 - `project.yml`: [XcodeGen](https://github.com/yonaskolb/XcodeGen) project definition. Run `scripts/generate-project.sh` on a Mac to create `Lifting.xcodeproj`.

@@ -2,6 +2,8 @@
 
 **This repo is public.** Never put personal information in it: names, workout logs, body or health data, or personal reasons behind a rule. That covers code, test data, commit messages, branches, pull requests, build logs and screenshots. Use invented test data, and read the whole diff before every push.
 
+[PROGRAM.md](PROGRAM.md) is the source of truth for training rules. If the code and the program disagree, stop and ask which is right. Personal weights and settings never go in this repo.
+
 ## Building
 
 - There is usually no Mac available. GitHub Actions does all builds, and pull requests run `CI`.
