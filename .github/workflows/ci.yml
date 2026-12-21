@@ -1,0 +1,31 @@
+name: CI
+# Builds and tests without secrets.
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: xcodebuild -version
+      - name: Test the Progression package
+        run: swift test --package-path Packages/Progression
+      - name: Generate the Xcode project
+        run: scripts/generate-project.sh
+      - name: Build both apps and take screenshots
+        run: scripts/screenshots.sh build/screenshots
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: screenshots
+          path: build/screenshots
+          retention-days: 30
