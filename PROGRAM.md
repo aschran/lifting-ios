@@ -1,6 +1,6 @@
 # Training program
 
-**Version 1.** A four-day program for building muscle in short workouts. The app follows this document. Weights, gentle starts and other personal settings are not in this repo. The app loads them from private storage.
+**Version 1.1.** A four-day program for building muscle in short workouts. The app follows this document. Weights, gentle starts and other personal settings are not in this repo. The app loads them from private storage.
 
 ## Goals, in order
 
@@ -134,14 +134,14 @@ Each exercise has its own weight. The B and D bench presses are separate. **The 
 **Staying put**
 
 5. **Anything else:** keep the weight and try for more reps.
-6. **Workouts that don't count:** too few sets were done, reps left were not logged, the weight changed partway through, or a poor result came after breaking a fixed order. Ignore them, so they neither break nor add to a run of workouts.
+6. **Workouts that don't count:** too few sets were done, reps left were not logged, the weight changed partway through, or a poor result came after breaking a fixed order. Ignore them, so they neither break nor add to a run of workouts. **Exception:** if the first set, or any two sets, at the planned weight fell below the range, it was still too heavy, even after stopping early, going lighter partway or not logging reps left.
 
 **What restarts the count of "two in a row":** any change of weight, any workout with pain, or any counted workout that wasn't good. A workout with pain never counts as too heavy.
 
 **After time off** (since the last time that exercise was done; either bench day counts for both)
 
 7. **More than 3 weeks:** about 10% lighter for one workout, which doesn't count toward going up.
-8. **More than 8 weeks:** find the weight again.
+8. **More than 8 weeks:** find the weight again. For hip extensions, repeat the slow start from bodyweight instead.
 
 **If several exercises slip at once:** when three or more lose reps two workouts in a row, the app points it out and suggests skipping the fourth squat and bench sets for two weeks.
 
@@ -156,13 +156,14 @@ These are cautious defaults, not medical advice. Get persistent, sharp or spread
 **Any exercise**
 
 - Lower the weight or shorten the range. If it still hurts, stop that exercise for the day and use its replacement.
-- If no weight is pain-free, use the replacement until it has settled, then try the original again at about half the old weight.
-- Next time, start at a weight that didn't hurt. Go up one step after each pain-free workout until back at the old weight, then follow the normal rules.
+- If no weight is pain-free, use the replacement until it has settled, then try the original again at about half the old weight. From there, go up about 10% after each pain-free workout until within 10% of the old weight, then one step at a time.
+- Next time, start at a weight that didn't hurt. Go up one step after each pain-free workout until back at the old weight, then follow the normal rules. If no lighter weight was tried, start at least 5% lighter, or 2.5 lb lighter on chin-ups.
+- **Both bench days count as one exercise for pain.** Each keeps its own weight, but neither goes heavier than the next weight on the day that hurt. If no weight was pain-free, both use the replacement until it has settled.
 - **"Settled"** means two pain-free workouts in a row.
 
 **Back pain**
 
-- **During squats, warm-ups included:** stop squatting and do belt squats that day.
+- **During squats, warm-ups included:** stop squatting and do belt squats that day. Then skip squats and hip extensions as described below, until two workouts in a row with no back pain. The four weeks start only if the back still hurts after that workout, within about two days. Only then does it count toward replacing squats for good.
 - **Within about two days of squatting:** do belt squats for at least four weeks.
 - **Within about two days of hip extensions:** do hip thrusts for at least four weeks, if they are pain-free.
 - **While it lasts:** skip both squats and hip extensions. Do belt squats and hip thrusts only if they are pain-free.

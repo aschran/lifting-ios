@@ -22,6 +22,9 @@ public struct Coach: Sendable {
         /// The latest time each exercise set it off, and the workout that did.
         var setOff: [Exercise: (began: CalendarDay, workout: CalendarDay)] = [:]
         var returns: [Exercise: CalendarDay] = [:]
+        /// When it began during squats, the day of those squats. If it still hurts after that workout, the
+        /// four weeks start.
+        var beganDuringSquats: CalendarDay?
         var replacedForGood: Set<Exercise> = []
 
         var isActive: Bool { calmWorkouts != nil }
@@ -180,13 +183,22 @@ public struct Coach: Sendable {
         return [lastDone[key.exercise], tracks[key]!.setByHand].compactMap { $0 }.max().map { day - $0 }
     }
 
+    /// After more than 8 weeks off, hip extensions repeat their slow start.
+    private func currentTrack(_ key: Key, on day: CalendarDay) -> Track {
+        var track = tracks[key]!
+        if key.exercise == .hipExtension, !track.isComingBack, let gap = gap(key, on: day), gap > Judge.findAgainAfter {
+            restartHipExtensions(&track, "Start again with bodyweight after more than 8 weeks off.")
+        }
+        return track
+    }
+
     private func prescription(_ slot: Slot, _ exercise: Exercise, on day: CalendarDay) -> Prescription {
         let key = Key(slot, exercise)
         let rules = Program.rules(for: slot)
-        let track = tracks[key]!
+        let track = currentTrack(key, on: day)
         var target: Prescription.Target
         var reason = track.reason
-        let gap = gap(key, on: day) ?? 0
+        let gap = track.ignoresTimeOff ? 0 : gap(key, on: day) ?? 0
 
         if let weight = track.weight {
             target = .weight(weight)
@@ -277,7 +289,7 @@ public struct Coach: Sendable {
 
     private mutating func apply(_ workout: Workout) {
         let day = workout.day
-        if workout.backHurts == true && !back.isActive { backHurt(on: day, during: nil) }
+        if workout.backHurts == true { backHurt(on: day, during: nil) }
         let wasActive = back.isActive
 
         var done: [Key] = []
@@ -286,11 +298,22 @@ public struct Coach: Sendable {
             done.append(key)
         }
         for key in done { apply(workout, to: key) }
-        for rules in Program.slots(on: workout.letter) { countCalmTurn(rules, workout, done) }
+        for rules in Program.slots(on: workout.letter) {
+            countCalmTurn(rules, workout, done)
+            if let other = Self.otherBenchDay(rules.slot) {
+                holds[other] = holds[rules.slot]
+                replacementHurts[other] = replacementHurts[rules.slot]
+            }
+        }
         for key in done { lastDone[key.exercise] = day }
 
         let backPains = workout.pains.filter { $0.place == .lowerBack }
-        for pain in backPains { backHurt(on: day, during: pain.exercise) }
+        // Squats that hurt explain other back pain in the same workout.
+        if backPains.contains(where: { $0.exercise == .squat }) {
+            backHurt(on: day, during: .squat)
+        } else {
+            for pain in backPains { backHurt(on: day, during: pain.exercise) }
+        }
         // During back pain, replacements are used only if they don't hurt.
         if back.isActive {
             for pain in workout.pains where pain.exercise == .beltSquat || pain.exercise == .hipThrust {
@@ -303,6 +326,7 @@ public struct Coach: Sendable {
             back.calmWorkouts! += 1
             if back.calmWorkouts! >= 2 {
                 back.calmWorkouts = nil
+                back.beganDuringSquats = nil
                 // Belt squats return to the ordinary pain rules. Hip thrusts stay conditional on no pain.
                 replacementHurts[.squat] = nil
             }
@@ -317,6 +341,7 @@ public struct Coach: Sendable {
         let sets = workout.sets.filter { $0.slot == key.slot && $0.exercise == key.exercise }
         let pains = workout.pains.filter { $0.slot == key.slot && $0.exercise == key.exercise }
         let isOriginal = key.exercise == rules.exercise
+        tracks[key] = currentTrack(key, on: workout.day)
 
         if !pains.isEmpty {
             hurt(key, pains: pains, liftedWeight: sets.map(\.weight).max(), on: workout.day)
@@ -329,6 +354,7 @@ public struct Coach: Sendable {
                 tracks[key]!.startComingBack(at: chosen, old: old, normalAt: tracks[key]!.normalAt ?? old,
                                              "You changed the weight to \(key.exercise.describe(chosen)).")
             }
+            shareBenchPain(from: key, nothingHelped: pains.contains { $0.painFree == .none })
         } else {
             if isOriginal {
                 // Doing the original without pain ends any hold on it.
@@ -447,6 +473,7 @@ public struct Coach: Sendable {
             if isOriginal { hold(key.slot) }
             track.startComingBack(at: min(half, used), old: old, normalAt: old,
                                   "Try again at about half the old weight, because no weight was pain-free.")
+            track.climbsFaster = true
             return
         }
         let start: Double
@@ -459,6 +486,32 @@ public struct Coach: Sendable {
             why = "Lighter, because it hurt last time. Up one step after each pain-free workout."
         }
         track.startComingBack(at: start, old: old, normalAt: old, why)
+    }
+
+    private static func otherBenchDay(_ slot: Slot) -> Slot? {
+        switch slot {
+        case .benchB: .benchD
+        case .benchD: .benchB
+        default: nil
+        }
+    }
+
+    /// For pain, both bench days are one exercise. The other day keeps its own weight, but goes no heavier
+    /// than this day's next weight. Holds are shared after each workout.
+    private mutating func shareBenchPain(from key: Key, nothingHelped: Bool) {
+        guard let other = Self.otherBenchDay(key.slot) else { return }
+        var track = tracks[Key(other, key.exercise)]!
+        defer { tracks[Key(other, key.exercise)] = track }
+        track.restartCount()
+        track.nextWeightQuestion = nil
+        guard let limit = tracks[key]!.weight, let weight = track.weight else { return }
+        let old = track.old ?? track.wentUpFrom ?? weight
+        var next = min(weight, old, limit)
+        if nothingHelped { next = min(next, weights(key.exercise).about(0.5, of: old)) }
+        guard next < weight else { return }
+        track.startComingBack(at: next, old: old, normalAt: old,
+                              "Lighter, because it hurt on the other bench day. Up one step after each pain-free workout.")
+        track.climbsFaster = nothingHelped
     }
 
     private mutating func hold(_ slot: Slot) {
@@ -476,7 +529,11 @@ public struct Coach: Sendable {
     }
 
     private func returnToHipExtensions(_ track: inout Track) {
-        track.move(to: 0, "Start again with bodyweight after back pain.")
+        restartHipExtensions(&track, "Start again with bodyweight after back pain.")
+    }
+
+    private func restartHipExtensions(_ track: inout Track, _ why: String) {
+        track.move(to: 0, why)
         track.old = nil
         track.normalAt = nil
         track.slowStart = 3
@@ -505,28 +562,22 @@ public struct Coach: Sendable {
         }
     }
 
-    /// - Parameter exercise: what was being done. `nil` outside a workout.
+    /// - Parameter exercise: what was being done. `nil` outside a workout, or for the answer at its start.
     private mutating func backHurt(on day: CalendarDay, during exercise: Exercise?) {
-        let causes = Self.loadsTheBack.filter { cause in
-            // Pain during squats has its own rule: belt squats that day, then a lighter return.
-            guard cause != .squat || exercise != .squat, let last = lastDone[cause] else { return false }
-            return (0...Self.backPainWindow).contains(day - last)
-        }
-        if back.isActive {
-            back.calmWorkouts = 0
-            return
-        }
-        if exercise == .squat, causes.isEmpty { return }
+        func isRecent(_ date: CalendarDay) -> Bool { (0...Self.backPainWindow).contains(day - date) }
 
+        let wasActive = back.isActive
         back.calmWorkouts = 0
-        for cause in causes {
-            let workout = lastDone[cause]!
-            // Pain that comes back after the same workout is still the first time.
-            if let last = back.setOff[cause], last.workout != workout, day - last.began <= Self.sixMonths {
-                back.replacedForGood.insert(cause)
-            }
-            back.setOff[cause] = (day, workout)
-            back.returns[cause] = day + Self.daysOffAfterBackPain
+        if exercise == .squat {
+            back.beganDuringSquats = day
+        } else if let squats = back.beganDuringSquats, isRecent(squats) {
+            back.beganDuringSquats = nil
+            startFourWeeks(for: .squat, from: day)
+        }
+        if wasActive { return }
+
+        for cause in Self.loadsTheBack where cause != .squat || exercise != .squat {
+            if let last = lastDone[cause], isRecent(last) { startFourWeeks(for: cause, from: day) }
         }
         let squat = Key(.squat, .squat), hip = Key(.hipExtension, .hipExtension)
         // A raise that hasn't been tried yet isn't an old weight.
@@ -534,6 +585,16 @@ public struct Coach: Sendable {
             returnToSquats(&tracks[squat]!, old: old)
         }
         returnToHipExtensions(&tracks[hip]!)
+    }
+
+    private mutating func startFourWeeks(for cause: Exercise, from day: CalendarDay) {
+        let workout = lastDone[cause] ?? day
+        // Pain that comes back after the same workout is still the first time.
+        if let last = back.setOff[cause], last.workout != workout, day - last.began <= Self.sixMonths {
+            back.replacedForGood.insert(cause)
+        }
+        back.setOff[cause] = (day, workout)
+        back.returns[cause] = day + Self.daysOffAfterBackPain
     }
 }
 

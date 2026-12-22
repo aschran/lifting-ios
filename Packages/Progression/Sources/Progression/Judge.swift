@@ -72,6 +72,7 @@ struct Judge {
             track.wentUpFrom = nil
             if !allSets.allSatisfy({ $0.weight == found }) { return }
         } else if !oneWeight {
+            if tooHeavyDespiteStopping(&track) { return }
             track.reason = "No change. Last time didn't count because the weight changed partway through."
             return
         } else if (gap ?? 0) > Self.comebackAfter, let weight = track.weight,
@@ -100,7 +101,11 @@ struct Judge {
     private func stepBack(_ track: inout Track, oneWeight: Bool) {
         guard let old = track.old else { return }
         let used = oneWeight ? allSets[0].weight : track.weight ?? allSets[0].weight
-        let next = min(weights.next(above: used) ?? used, old)
+        var step = weights.next(above: used) ?? used
+        if track.climbsFaster && used < old * 0.9 - 0.001 {
+            step = max(step, weights.closest(to: used * 1.1))
+        }
+        let next = min(step, old)
         track.move(to: used, "")
         track.move(to: next, bigStep: !exercise.isBodyweight && next > used * 1.05 + 0.001,
                    "Up to \(say(next)) after a pain-free workout, on the way back to \(say(old)).")
@@ -140,8 +145,20 @@ struct Judge {
         return true
     }
 
+    /// Stopping early, going lighter partway or leaving reps left blank doesn't hide a weight that was
+    /// too heavy. Only sets at the planned weight count.
+    /// - Returns: whether it was too heavy.
+    private func tooHeavyDespiteStopping(_ track: inout Track) -> Bool {
+        guard let weight = track.weight, !cameTooLate, (gap ?? 0) <= Self.comebackAfter else { return false }
+        let floor = bottom - (track.allowance > 0 ? 2 : 0)
+        let failed = sets.filter { $0.weight == weight && $0.reps < floor }
+        guard failed.count >= 2 || failed.first.map({ $0 == allSets[0] }) ?? false else { return false }
+        track.allowance = max(0, track.allowance - 1)
+        wasTooHeavy(&track, at: weight)
+        return true
+    }
+
     private func isTooHeavy(_ track: Track) -> Bool {
-        guard sets.count >= needed else { return false }
         let floor = bottom - (track.allowance > 0 ? 2 : 0)
         return allSets[0].reps < floor || sets.count(where: { $0.reps < floor }) >= 2
     }
@@ -166,6 +183,10 @@ struct Judge {
     private func judge(_ track: inout Track) {
         guard let weight = track.weight else { return }
         let stay = "Stay at \(say(weight))."
+        if sets.count < needed || sets.contains(where: { $0.repsLeft == nil }),
+           tooHeavyDespiteStopping(&track) {
+            return
+        }
         if sets.count < needed {
             track.reason = "\(stay) Last time didn't count because it had fewer than \(needed) sets."
             return
@@ -185,22 +206,11 @@ struct Judge {
         let heavy = isTooHeavy(track)
         noteReps(&track)
         track.allowance = max(0, track.allowance - 1)
-        let previous = track.wentUpFrom
-        track.wentUpFrom = nil
-
         if heavy {
-            track.good = 0
-            track.goodIfStepIsSmall = 0
-            track.tooHeavy += 1
-            if let previous {
-                track.move(to: previous, "Back to \(say(previous)): \(say(weight)) was too heavy the first time.")
-            } else if track.tooHeavy >= 2 {
-                goDown(&track, from: weight)
-            } else {
-                track.reason = "\(stay) It was too heavy last time. If that happens again, it goes down."
-            }
+            wasTooHeavy(&track, at: weight)
             return
         }
+        track.wentUpFrom = nil
         track.tooHeavy = 0
 
         let far = exercise != .squat && exercise != .hipExtension && !isGentle
@@ -229,6 +239,21 @@ struct Judge {
         }
         track.move(to: next, bigStep: big, "Up from \(say(weight)) to \(say(next)): "
             + (farTooEasy ? "last time was far too easy." : "two good workouts in a row."))
+    }
+
+    private func wasTooHeavy(_ track: inout Track, at weight: Double) {
+        let previous = track.wentUpFrom
+        track.wentUpFrom = nil
+        track.good = 0
+        track.goodIfStepIsSmall = 0
+        track.tooHeavy += 1
+        if let previous {
+            track.move(to: previous, "Back to \(say(previous)): \(say(weight)) was too heavy the first time.")
+        } else if track.tooHeavy >= 2 {
+            goDown(&track, from: weight)
+        } else {
+            track.reason = "Stay at \(say(weight)). It was too heavy last time. If that happens again, it goes down."
+        }
     }
 
     /// After two too-heavy workouts in a row. The coach moves on to the replacement when the count

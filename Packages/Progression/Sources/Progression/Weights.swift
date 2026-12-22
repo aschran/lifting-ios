@@ -44,6 +44,12 @@ public struct Weights: Equatable, Sendable {
             .min { (abs($0 - goal), $0) < (abs($1 - goal), $1) } ?? weight
     }
 
+    /// Halfway between two weights, the lighter one.
+    func closest(to goal: Double) -> Double {
+        let goal = goal - 0.001
+        return all.min { (abs($0 - goal), $0) < (abs($1 - goal), $1) } ?? goal
+    }
+
     /// The heaviest real weight at least 5% lighter, or the lightest there is.
     func atLeast5PercentLighter(than weight: Double) -> Double? {
         all.last { $0 <= weight * 0.95 + 0.001 } ?? next(below: weight)

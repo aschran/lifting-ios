@@ -28,8 +28,49 @@ import Testing
         row.did(10, 10, 10)
         #expect(row.plan.prescription?.exercise == .row)
         #expect(row.next == 50)
-        row.did(10, 10, 10)
-        #expect(row.next == 55)
+        // About 10% at a time until within 10% of the old weight, then one step.
+        var weights: [Double] = []
+        for _ in 1...8 {
+            row.did(10, 10, 10)
+            weights.append(row.next!)
+        }
+        #expect(weights == [55, 60, 65, 70, 75, 80, 90, 95])
+    }
+
+    @Test func climbingFromHalfTakesBiggerStepsWhenHeavier() {
+        var bench = Weekly(.benchB, at: 200)
+        bench.settings.startingWeights[.init(.benchB, .chestPress)] = 100
+        bench.hurt(.elsewhere, .none, reps: 6)
+        for _ in 1...2 { bench.did(6, 6, 6, 6) }
+        var weights = [bench.next!]
+        while weights.last! < 200 {
+            bench.did(6, 6, 6, 6)
+            weights.append(bench.next!)
+        }
+        #expect(weights == [100, 110, 120, 130, 145, 160, 175, 190, 195, 200])
+    }
+
+    @Test func bothBenchDaysAreOneExerciseForPain() {
+        let settings = Settings(startingWeights: [
+            .init(.benchB, .bench): 120, .init(.benchD, .bench): 110,
+            .init(.benchB, .chestPress): 90, .init(.benchD, .chestPress): 80,
+        ])
+        func after(_ painFree: Pain.PainFree, _ more: LogEntry...) -> SlotPlan {
+            let hurt = LogEntry.workout(Workout(start, .b, sets: sets(.benchB, at: 120, [6]),
+                                                pains: [Pain(.benchB, .bench, .elsewhere, painFree: painFree)]))
+            return Coach(settings: settings, log: [hurt] + more).plan(for: .benchD, on: start + 10)
+        }
+        #expect(after(.weight(100)).prescription?.weight == 100)
+        #expect(after(.weight(115)).prescription?.weight == 110)
+        #expect(after(.notTried).prescription?.weight == 110)
+        #expect(after(.none).prescription?.exercise == .chestPress)
+
+        // Two pain-free workouts on the replacement, on either day, bring both back.
+        let onD = LogEntry.workout(Workout(start + 3, .d, sets: sets(.benchD, .chestPress, at: 80, [8, 8, 8])))
+        let onB = LogEntry.workout(Workout(start + 7, .b, sets: sets(.benchB, .chestPress, at: 90, [8, 8, 8, 8])))
+        #expect(after(.none, onD).prescription?.exercise == .chestPress)
+        #expect(after(.none, onD, onB).prescription?.exercise == .bench)
+        #expect(after(.none, onD, onB).prescription?.weight == 55)
     }
 
     @Test func painWithTheReplacementRestartsTheWait() {
@@ -208,8 +249,30 @@ import Testing
 
     @Test func duringSquatsOnly() {
         let coach = coach(workout(0, .a, sets(.squat, at: 200, [6]), [Pain(.squat, .squat, .lowerBack)]))
-        #expect(!coach.plan(on: start + 2).asksAboutBack)
+        #expect(coach.plan(on: start + 2).asksAboutBack)
+        #expect(coach.plan(for: .squat, on: start + 7).prescription?.exercise == .beltSquat)
+        #expect(coach.plan(for: .hipExtension, on: start + 2).prescription?.exercise == .hipThrust)
+    }
+
+    var hurtDuringSquats: LogEntry { workout(0, .a, sets(.squat, at: 200, [6]), [Pain(.squat, .squat, .lowerBack)]) }
+
+    @Test func duringSquatsAndGoneAfterwards() {
+        let coach = coach(hurtDuringSquats, workout(1, .b, back: false), workout(3, .c, back: false))
+        #expect(!coach.plan(on: start + 4).asksAboutBack)
         #expect(coach.plan(for: .squat, on: start + 7).prescription?.weight == 150)
+        #expect(coach.plan(for: .hipExtension, on: start + 10).prescription?.weight == 0)
+    }
+
+    @Test func duringSquatsAndStillThereAfterwards() {
+        let stillSore = [workout(2, .b, back: true), .backPain(began: start), .backPain(began: start + 2)]
+        for later in stillSore {
+            let coach = Coach(settings: settings, log: [hurtDuringSquats, later, workout(4, .c, back: false), workout(6, .d, back: false)])
+            #expect(coach.plan(for: .squat, on: start + 7).prescription?.exercise == .beltSquat)
+            #expect(coach.plan(for: .squat, on: later.day + 28).prescription?.exercise == .squat)
+            #expect(coach.plan(for: .squat, on: later.day + 27).prescription?.exercise == .beltSquat)
+        }
+        let tooLate = coach(hurtDuringSquats, workout(3, .b, back: true), workout(4, .c, back: false), workout(6, .d, back: false))
+        #expect(tooLate.plan(for: .squat, on: start + 7).prescription?.exercise == .squat)
     }
 
     @Test func withinTwoDaysOfSquatting() {
@@ -297,12 +360,14 @@ import Testing
     @Test func neverRaisesTheSquat() {
         // Already back at 100 after another pain, when the back hurts too.
         let knee = workout(0, .a, sets(.squat, at: 200, [5]), [Pain(.squat, .squat, .elsewhere, painFree: .weight(100))])
-        let during = coach(knee, workout(7, .a, sets(.squat, at: 100, [5]), [Pain(.squat, .squat, .lowerBack)]))
+        let during = coach(knee, workout(7, .a, sets(.squat, at: 100, [5]), [Pain(.squat, .squat, .lowerBack)]),
+                           workout(8, .b, back: false), workout(9, .c, back: false))
         #expect(during.plan(for: .squat, on: start + 14).prescription?.weight == 75)
         let after = coach(knee, .backPain(began: start + 20), workout(21, .b, back: false), workout(23, .c, back: false))
         #expect(after.plan(for: .squat, on: start + 28).prescription?.weight == 100)
 
-        let lighter = coach(workout(0, .a, squats, [Pain(.squat, .squat, .lowerBack, painFree: .weight(100))]))
+        let lighter = coach(workout(0, .a, squats, [Pain(.squat, .squat, .lowerBack, painFree: .weight(100))]),
+                            workout(1, .b, back: false), workout(3, .c, back: false))
         #expect(lighter.plan(for: .squat, on: start + 7).prescription?.weight == 100)
         let none = coach(workout(0, .a, squats, [Pain(.squat, .squat, .lowerBack, painFree: .none)]))
         #expect(none.plan(for: .squat, on: start + 7).prescription?.exercise == .beltSquat)

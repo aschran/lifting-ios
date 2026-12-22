@@ -227,6 +227,35 @@ import Testing
         #expect(bench.next == 125)
     }
 
+    /// Too heavy still counts after stopping early, going lighter partway or a blank.
+    @Test func tooHeavyIsNeverHidden() {
+        let stopped = sets(.benchB, at: 120, [4])
+        let wentLighter = sets(.benchB, at: 120, [4]) + sets(.benchB, at: 100, [8, 8, 8])
+        let laterSets = sets(.benchB, at: 120, [6, 4, 4]) + sets(.benchB, at: 100, [8])
+        let blank = sets(.benchB, at: 120, [4, 4, 4, 4], left: [0, nil, 0, 0])
+        for tooHeavy in [stopped, wentLighter, laterSets, blank] {
+            var bench = Weekly(.benchB, at: 120)
+            bench.add(tooHeavy)
+            #expect(bench.next == 120)
+            bench.add(tooHeavy)
+            #expect(bench.next == 110)
+        }
+        var afterGoingUp = Weekly(.benchB, at: 120)
+        for _ in 1...2 { afterGoingUp.did(8, 7, 6, 6) }
+        afterGoingUp.add(sets(.benchB, at: 125, [4]))
+        #expect(afterGoingUp.next == 120)
+    }
+
+    @Test func oneLowSetAtTheEndOrALighterWeightIsNotTooHeavy() {
+        let oneLow = sets(.benchB, at: 120, [6, 4]) + sets(.benchB, at: 100, [8, 8])
+        let lowWhenLighter = sets(.benchB, at: 120, [6]) + sets(.benchB, at: 100, [4, 4, 4])
+        for sets in [oneLow, lowWhenLighter] {
+            var bench = Weekly(.benchB, at: 120)
+            for _ in 1...3 { bench.add(sets) }
+            #expect(bench.next == 120)
+        }
+    }
+
     @Test func weightChangedPartway() {
         var bench = Weekly(.benchB, at: 120)
         bench.did(8, 7, 6, 6)
@@ -524,6 +553,18 @@ import Testing
         #expect(hips.next == 30)
         hips.did(12, 12, 12, left: 4)  // never far too easy
         #expect(hips.next == 30)
+    }
+
+    @Test func hipExtensionsStartSlowlyAgainAfterEightWeeks() {
+        var hips = Weekly(.hipExtension, at: nil)
+        for _ in 1...5 { hips.did(12, 12, 12, left: 4) }
+        #expect(hips.next == 30)
+        hips.wait(50)
+        for _ in 1...3 {
+            #expect(hips.next == 0)
+            hips.did(12, 12, 12, left: 4)
+        }
+        #expect(hips.next == 10)
     }
 
     @Test func gentleStart() {
