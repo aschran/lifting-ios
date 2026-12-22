@@ -178,7 +178,7 @@ These are cautious defaults, not medical advice. Get persistent, sharp or spread
 
 - **Squat:** the empty bar × 5, about 60% × 5, then about 80% × 3.
 - **Bench:** the empty bar × 5, about 60% × 5, then about 80% × 3.
-- **Row:** one set of 5 at about 60%, only when it's the first exercise of the day.
+- **Row or its replacement:** one set of 5 at about 60%, only when it's the first exercise of the day.
 - **Chin-ups, and hip extensions once weight is added:** one easy bodyweight set of about 5.
 - **Everything else:** none.
 - **Barbell weights that are easy to load:** move a warm-up by up to 5% of the working weight if that needs fewer plates. For example, for 125 lb use 95 for the last warm-up instead of 100, because it takes only a pair of 25s. A warm-up that would be the empty bar again is left out.

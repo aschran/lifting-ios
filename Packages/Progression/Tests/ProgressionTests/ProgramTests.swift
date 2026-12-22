@@ -76,15 +76,16 @@ import Testing
         #expect(warmUps(.hipExtension, 0) == [])
         #expect(warmUps(.hipExtension, 10) == [[0, 5]])
         #expect(warmUps(.legCurl, 100) == [])
-        #expect(warmUps(.otherRow, 100) == [])
     }
 
     @Test func rowsWarmUpOnlyWhenTheyComeFirst() {
-        let settings = Settings(startingWeights: [.init(.row, .row): 90, .init(.benchB, .bench): 125],
+        let settings = Settings(startingWeights: [.init(.row, .row): 90, .init(.row, .otherRow): 70,
+                                                   .init(.benchB, .bench): 125],
                                 weights: [.row: Weights([30, 48, 60, 90])])
         let plan = Coach(settings: settings, log: []).plan(on: start, letter: .b)
         func warmUps(_ slot: Slot) -> [Program.WarmUp] { plan.slots.first { $0.slot == slot }!.prescription!.warmUps }
         #expect(warmUps(.row) == [Program.WarmUp(weight: 48, reps: 5, onlyIfFirst: true)])
+        #expect(plan.slots[1].replacement?.warmUps == [Program.WarmUp(weight: 40, reps: 5, onlyIfFirst: true)])
         #expect(warmUps(.benchB).allSatisfy { !$0.onlyIfFirst })
     }
 

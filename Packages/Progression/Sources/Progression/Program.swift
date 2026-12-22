@@ -193,7 +193,7 @@ public enum Program {
                 guard let easy = easyToLoad(near: share, of: weight), easy > emptyBar else { return nil }
                 return WarmUp(weight: easy, reps: reps)
             }
-        case .row:
+        case .row, .otherRow:
             let light = weights.about(0.6, of: weight)
             return light < weight ? [WarmUp(weight: light, reps: 5, onlyIfFirst: true)] : []
         case .chinUp: return [WarmUp(weight: 0, reps: 5)]
