@@ -18,8 +18,8 @@ struct Track: Sendable {
     /// Coming back after pain: the old weight, and the weight at which normal rules take over.
     var old: Double?
     var normalAt: Double?
-    /// Restarted at half weight, so it climbs about 10% at a time until within 10% of the old weight.
-    var climbsFaster = false
+    /// Squats after back pain. Everything else climbs about 10% at a time until within 10% of the old weight.
+    var climbsOneStepAtATime = false
 
     /// Hip extensions start slowly: bodyweight workouts still to do. 0 means adding weight after each
     /// workout. `nil` means normal rules.
@@ -63,15 +63,16 @@ struct Track: Sendable {
     mutating func startComingBack(at new: Double, old: Double, normalAt: Double, _ why: String) {
         move(to: new, why)
         wentUpFrom = nil
-        climbsFaster = false
         self.old = new < normalAt - 0.001 ? old : nil
         self.normalAt = self.old == nil ? nil : normalAt
+        if self.old == nil { climbsOneStepAtATime = false }
     }
 
     mutating func finishComingBackIfReady() {
         if let weight, let normalAt, weight >= normalAt - 0.001 {
             old = nil
             self.normalAt = nil
+            climbsOneStepAtATime = false
         }
     }
 }

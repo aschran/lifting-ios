@@ -249,7 +249,7 @@ public struct Coach: Sendable {
         let exercises = Set(tracks.filter { _, track in
             track.declines >= 2 && track.lastDecline.map { day - $0 <= Self.recently } ?? false
         }.map(\.key.exercise))
-        return exercises.count >= 3 ? Exercise.allCases.filter(exercises.contains) : []
+        return exercises.count >= 4 ? Exercise.allCases.filter(exercises.contains) : []
     }
 
     // MARK: - Replaying the log
@@ -462,7 +462,7 @@ public struct Coach: Sendable {
 
         if case .restart(let start) = repeated, !answers.contains(.none) {
             track.startComingBack(at: min(start, used, painFree ?? used), old: old, normalAt: old,
-                                  "Restart lighter, because it hurt last time. Up one step after each pain-free workout.")
+                                  "Restart lighter, because it hurt last time. Up after each pain-free workout.")
             return
         }
 
@@ -473,17 +473,16 @@ public struct Coach: Sendable {
             if isOriginal { hold(key.slot) }
             track.startComingBack(at: min(half, used), old: old, normalAt: old,
                                   "Try again at about half the old weight, because no weight was pain-free.")
-            track.climbsFaster = true
             return
         }
         let start: Double
         let why: String
         if let painFree {
             start = min(painFree, old)
-            why = "\(say(start)) didn't hurt last time. Up one step after each pain-free workout."
+            why = "\(say(start)) didn't hurt last time. Up after each pain-free workout."
         } else {
             start = lighter ?? used
-            why = "Lighter, because it hurt last time. Up one step after each pain-free workout."
+            why = "Lighter, because it hurt last time. Up after each pain-free workout."
         }
         track.startComingBack(at: start, old: old, normalAt: old, why)
     }
@@ -510,8 +509,7 @@ public struct Coach: Sendable {
         if nothingHelped { next = min(next, weights(key.exercise).about(0.5, of: old)) }
         guard next < weight else { return }
         track.startComingBack(at: next, old: old, normalAt: old,
-                              "Lighter, because it hurt on the other bench day. Up one step after each pain-free workout.")
-        track.climbsFaster = nothingHelped
+                              "Lighter, because it hurt on the other bench day. Up after each pain-free workout.")
     }
 
     private mutating func hold(_ slot: Slot) {
@@ -526,6 +524,7 @@ public struct Coach: Sendable {
         let start = limits.reduce(weights(.squat).about(0.75, of: min(old, hurtAt ?? old)), min)
         track.startComingBack(at: start, old: old, normalAt: old * 0.9,
                               "About 25% lighter after back pain. Up one step after each pain-free workout.")
+        track.climbsOneStepAtATime = track.isComingBack
     }
 
     private func returnToHipExtensions(_ track: inout Track) {

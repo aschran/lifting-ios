@@ -592,37 +592,41 @@ import Testing
 }
 
 @Suite struct SeveralSlipping {
-    func log(_ weeks: [[Int]]) -> [LogEntry] {
+    func log(_ weeks: [[Int]], withCurls: Bool = true) -> [LogEntry] {
         weeks.enumerated().map { week, reps in
             .workout(Workout(start + week * 7, .b, sets:
-                sets(.benchB, at: 120, reps.map { $0 - 5 }) + sets(.row, at: 100, reps) + sets(.triceps, at: 60, reps)))
+                sets(.benchB, at: 120, reps.map { $0 - 5 }) + sets(.row, at: 100, reps) + sets(.triceps, at: 60, reps)
+                + (withCurls ? sets(.curl, at: 40, reps) : [])))
         }
     }
 
     func coach(_ log: [LogEntry]) -> Coach {
         Coach(settings: Settings(startingWeights: [
             .init(.benchB, .bench): 120, .init(.row, .row): 100, .init(.triceps, .triceps): 60,
+            .init(.curl, .curl): 40,
             .init(.squat, .squat): 200,
         ]), log: log)
     }
 
     let slipping = [[11, 11, 11], [10, 10, 10], [9, 9, 9]]
 
-    @Test func threeExercisesLosingRepsTwice() {
+    @Test func fourExercisesLosingRepsTwice() {
+        #expect(coach(log(slipping, withCurls: false)).plan(on: start + 21).slipping.isEmpty)
         #expect(coach(log(Array(slipping.prefix(2)))).plan(on: start + 21).slipping.isEmpty)
-        #expect(coach(log(slipping)).plan(on: start + 21).slipping == [.bench, .row, .triceps])
+        #expect(coach(log(slipping)).plan(on: start + 21).slipping == [.bench, .row, .triceps, .curl])
         #expect(coach(log([[11, 11, 11], [10, 10, 10], [10, 10, 10]])).plan(on: start + 21).slipping.isEmpty)
     }
 
     @Test func stillSlippingAfterTheWeightsComeDown() {
-        #expect(coach(log([[6, 6, 6], [5, 5, 5], [4, 4, 4]].map { $0.map { $0 + 5 } })).plan(on: start + 21).slipping.count == 3)
+        #expect(coach(log([[6, 6, 6], [5, 5, 5], [4, 4, 4]].map { $0.map { $0 + 5 } })).plan(on: start + 21).slipping.count == 4)
         let heavy = [[8, 8, 8], [7, 7, 7], [6, 6, 6]]
         let entries = heavy.enumerated().map { week, reps in
             LogEntry.workout(Workout(start + week * 7, .b, sets:
-                sets(.benchB, at: 120, reps.map { $0 - 3 }) + sets(.row, at: 100, reps) + sets(.triceps, at: 60, reps)))
+                sets(.benchB, at: 120, reps.map { $0 - 3 }) + sets(.row, at: 100, reps) + sets(.triceps, at: 60, reps)
+                + sets(.curl, at: 40, reps)))
         }
         #expect(coach(entries).plan(for: .row, on: start + 21).prescription?.weight == 95)
-        #expect(coach(entries).plan(on: start + 21).slipping == [.bench, .row, .triceps])
+        #expect(coach(entries).plan(on: start + 21).slipping == [.bench, .row, .triceps, .curl])
     }
 
     @Test func oldLossesExpire() {

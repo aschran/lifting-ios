@@ -97,12 +97,12 @@ struct Judge {
         track.move(to: new, bigStep: big, "You changed the weight to \(say(new)).")
     }
 
-    /// Up one step after each pain-free workout, however many reps were done.
+    /// Up after each pain-free workout, however many reps were done.
     private func stepBack(_ track: inout Track, oneWeight: Bool) {
         guard let old = track.old else { return }
         let used = oneWeight ? allSets[0].weight : track.weight ?? allSets[0].weight
         var step = weights.next(above: used) ?? used
-        if track.climbsFaster && used < old * 0.9 - 0.001 {
+        if !track.climbsOneStepAtATime && used < old * 0.9 - 0.001 {
             step = max(step, weights.closest(to: used * 1.1))
         }
         let next = min(step, old)

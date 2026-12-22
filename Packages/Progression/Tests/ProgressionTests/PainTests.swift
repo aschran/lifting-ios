@@ -50,6 +50,33 @@ import Testing
         #expect(weights == [100, 110, 120, 130, 145, 160, 175, 190, 195, 200])
     }
 
+    @Test func climbingFromALowPainFreeWeightIsJustAsFast() {
+        var bench = Weekly(.benchB, at: 200)
+        bench.hurt(.elsewhere, .weight(120), reps: 6)
+        var weights = [bench.next!]
+        while weights.last! < 200 {
+            bench.did(6, 6, 6, 6)
+            weights.append(bench.next!)
+        }
+        #expect(weights == [120, 130, 145, 160, 175, 190, 195, 200])
+    }
+
+    /// The person lifting often knows best on the way back.
+    @Test func weightsPickedByHandOnTheWayBackStick() {
+        var bench = Weekly(.benchB, at: 200)
+        bench.hurt(.elsewhere, .weight(120), reps: 6)
+        bench.add(sets(.benchB, at: 160, [6, 6, 6, 6]), change: .fromNowOn)
+        #expect(bench.next == 160)
+        bench.did(6, 6, 6, 6)
+        #expect(bench.next == 175)
+        bench.add(sets(.benchB, at: 140, [6, 6, 6, 6]), change: .fromNowOn)
+        #expect(bench.next == 140)
+        bench.log.append(.weightSet(bench.day, .benchB, .bench, 200))
+        #expect(bench.next == 200)
+        bench.did(8, 7, 6, 6)
+        #expect(bench.reason.contains("One more like it"))
+    }
+
     @Test func bothBenchDaysAreOneExerciseForPain() {
         let settings = Settings(startingWeights: [
             .init(.benchB, .bench): 120, .init(.benchD, .bench): 110,

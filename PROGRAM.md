@@ -143,7 +143,7 @@ Each exercise has its own weight. The B and D bench presses are separate. **The 
 7. **More than 3 weeks:** about 10% lighter for one workout, which doesn't count toward going up.
 8. **More than 8 weeks:** find the weight again. For hip extensions, repeat the slow start from bodyweight instead.
 
-**If several exercises slip at once:** when three or more lose reps two workouts in a row, the app points it out and suggests skipping the fourth squat and bench sets for two weeks.
+**If several exercises slip at once:** when four or more lose reps two workouts in a row, the app points it out and suggests skipping the fourth squat and bench sets for two weeks.
 
 **Finding a weight:** start light and add weight until the set ends in the rep range with the intended reps left.
 
@@ -156,8 +156,8 @@ These are cautious defaults, not medical advice. Get persistent, sharp or spread
 **Any exercise**
 
 - Lower the weight or shorten the range. If it still hurts, stop that exercise for the day and use its replacement.
-- If no weight is pain-free, use the replacement until it has settled, then try the original again at about half the old weight. From there, go up about 10% after each pain-free workout until within 10% of the old weight, then one step at a time.
-- Next time, start at a weight that didn't hurt. Go up one step after each pain-free workout until back at the old weight, then follow the normal rules. If no lighter weight was tried, start at least 5% lighter, or 2.5 lb lighter on chin-ups.
+- If no weight is pain-free, use the replacement until it has settled, then try the original again at about half the old weight.
+- Next time, start at a weight that didn't hurt. After each pain-free workout, go up about 10% until within 10% of the old weight, then one step at a time until back at the old weight. Then follow the normal rules. If no lighter weight was tried, start at least 5% lighter, or 2.5 lb lighter on chin-ups.
 - **Both bench days count as one exercise for pain.** Each keeps its own weight, but neither goes heavier than the next weight on the day that hurt. If no weight was pain-free, both use the replacement until it has settled.
 - **"Settled"** means two pain-free workouts in a row.
 
