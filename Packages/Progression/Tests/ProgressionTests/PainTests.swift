@@ -1,0 +1,329 @@
+import Testing
+@testable import Progression
+
+@Suite struct GeneralPain {
+    @Test func startsAtTheWeightThatDidNotHurtAndClimbsBack() {
+        var row = Weekly(.row, at: 100)
+        row.hurt(.elsewhere, .weight(90), reps: 10)
+        #expect(row.next == 90)
+        row.did(8, 8)  // any pain-free workout is enough
+        #expect(row.next == 95)
+        row.did(8, 8, 8)
+        #expect(row.next == 100)
+        #expect(row.reason.contains("Normal rules"))
+        row.did(12, 10, 10)
+        #expect(row.next == 100)
+        row.did(12, 10, 10)
+        #expect(row.next == 105)
+    }
+
+    @Test func noPainFreeWeightMeansTheReplacementThenHalf() {
+        var row = Weekly(.row, at: 100)
+        row.settings.startingWeights[.init(.row, .otherRow)] = 80
+        row.hurt(.elsewhere, .none, reps: 10)
+        #expect(row.plan.prescription?.exercise == .otherRow)
+        #expect(row.next == 80)
+        row.did(10, 10, 10)
+        #expect(row.plan.prescription?.exercise == .otherRow)
+        row.did(10, 10, 10)
+        #expect(row.plan.prescription?.exercise == .row)
+        #expect(row.next == 50)
+        row.did(10, 10, 10)
+        #expect(row.next == 55)
+    }
+
+    @Test func painWithTheReplacementRestartsTheWait() {
+        var row = Weekly(.row, at: 100)
+        row.settings.startingWeights[.init(.row, .otherRow)] = 80
+        row.hurt(.elsewhere, .none, reps: 10)
+        row.did(10, 10, 10)
+        row.hurt(.elsewhere, .weight(70), reps: 10)
+        #expect(row.next == 70)
+        row.did(10, 10, 10)
+        #expect(row.plan.prescription?.exercise == .otherRow)
+        row.did(10, 10, 10)
+        #expect(row.plan.prescription?.exercise == .row)
+    }
+
+    @Test func withoutAReplacementItIsSkippedForTwoTurns() {
+        var crunch = Weekly(.crunch, at: 100)
+        crunch.hurt(.elsewhere, .none, reps: 10)
+        #expect(crunch.plan.prescription == nil)
+        crunch.add([])
+        #expect(crunch.plan.prescription == nil)
+        crunch.add([])
+        #expect(crunch.next == 50)
+    }
+
+    @Test func notTriedMeansAtLeastFivePercentLighter() {
+        var row = Weekly(.row, at: 100)
+        row.hurt(.elsewhere, .notTried, reps: 10, 10)
+        #expect(row.next == 95)
+    }
+
+    @Test func painInAWarmUpCounts() {
+        var bench = Weekly(.benchB, at: 120)
+        bench.hurt(.elsewhere, .weight(100))
+        #expect(bench.next == 100)
+    }
+
+    @Test func aRaiseThatWasNeverLiftedIsNotTheOldWeight() {
+        var row = Weekly(.row, at: 100)
+        for _ in 1...2 { row.did(12, 10, 10) }
+        #expect(row.next == 105)
+        row.hurt(.elsewhere, .weight(95))  // during a warm-up
+        row.did(10, 10, 10)
+        #expect(row.next == 100)
+        #expect(row.reason.contains("Normal rules"))
+    }
+
+    @Test func aBigStepBackUpAllowsFewerReps() {
+        var row = Weekly(.row, at: 70, settings: Settings(weights: [.row: Weights([60, 70])]))
+        row.hurt(.elsewhere, .weight(60), reps: 10)
+        row.did(10, 10, 10)
+        #expect(row.next == 70)
+        row.did(7, 7, 7)
+        #expect(row.next == 70)
+    }
+
+    @Test func painAtTheLightestWeightMeansTheReplacement() {
+        var chins = Weekly(.chinUp, at: 0)
+        chins.hurt(.elsewhere, .notTried, reps: 8)
+        #expect(chins.plan.prescription?.exercise == .pulldown)
+    }
+
+    @Test func painInAWarmUpAfterTimeOff() {
+        var bench = Weekly(.benchB, at: 200)
+        bench.did(6, 6, 6, 6)
+        bench.wait(20)
+        #expect(bench.next == 180)
+        bench.hurt(.elsewhere, .notTried)
+        #expect(bench.next == 170)
+    }
+
+    @Test func tricepsRestLongerWithoutCurls() {
+        var curl = Weekly(.curl, at: 40)
+        #expect(curl.coach.plan(for: .triceps, on: start).prescription?.rest == 60)
+        curl.hurt(.elsewhere, .none, reps: 10)
+        #expect(curl.coach.plan(for: .triceps, on: curl.day).prescription?.rest == 90)
+    }
+
+    @Test func painRestartsTheCountAndIsNeverTooHeavy() {
+        var row = Weekly(.row, at: 100)
+        row.did(12, 10, 10)
+        row.hurt(.elsewhere, .weight(100), reps: 12, 10, 10)
+        #expect(row.next == 100)
+        row.did(12, 10, 10)
+        #expect(row.next == 100)
+
+        var heavy = Weekly(.row, at: 100)
+        heavy.did(5, 5, 5)
+        heavy.hurt(.elsewhere, .weight(100), reps: 5, 5, 5)
+        #expect(heavy.next == 100)
+    }
+
+    @Test func painRulesOverrideTimeOff() {
+        var row = Weekly(.row, at: 100)
+        row.hurt(.elsewhere, .weight(90), reps: 10)
+        row.wait(30)
+        #expect(row.next == 90)
+    }
+
+    @Test func dropsAnExerciseThatHurtsAgain() {
+        for second in [Pain.PainFree.notTried, .none] {
+            var crunch = Weekly(.crunch, at: 100, settings: Settings(repeatedPain: [.crunch: .drop]))
+            crunch.hurt(.elsewhere, .notTried, reps: 10)
+            #expect(crunch.next == 95)
+            crunch.did(10, 10, 10)
+            crunch.hurt(.elsewhere, second, reps: 10)
+            for _ in 1...3 { crunch.add([]) }
+            #expect(crunch.plan.prescription == nil)
+            #expect(crunch.plan.change!.contains("dropped"))
+        }
+    }
+
+    @Test func restartsAtAChosenWeightWhenPainRepeats() {
+        var pulls = Weekly(.facePull, at: 60, settings: Settings(repeatedPain: [.facePull: .restart(at: 35)]))
+        pulls.settings.startingWeights[.init(.facePull, .rearDelt)] = 80
+        pulls.hurt(.elsewhere, .weight(50), reps: 12)
+        #expect(pulls.next == 35)
+        pulls.hurt(.elsewhere, .notTried, reps: 12)
+        #expect(pulls.plan.prescription?.exercise == .rearDelt)
+        for _ in 1...2 { pulls.did(12, 12, 12) }
+        #expect(pulls.plan.prescription?.exercise == .facePull)
+        #expect(pulls.next == 35)
+    }
+
+    @Test func adviceDuringAWorkout() {
+        #expect(Coach.advice(onPainIn: .squat, slot: .squat, place: .lowerBack).contains("belt squats"))
+        #expect(Coach.advice(onPainIn: .row, slot: .row, place: .elsewhere).contains("another row"))
+        #expect(Coach.advice(onPainIn: .curl, slot: .curl, place: .elsewhere).contains("stop this exercise"))
+    }
+}
+
+@Suite struct BackPain {
+    let settings = Settings(startingWeights: [
+        .init(.squat, .squat): 200, .init(.squat, .beltSquat): 90, .init(.hipExtension, .hipThrust): 120,
+        .init(.row, .row): 100, .init(.benchB, .bench): 120,
+    ])
+
+    func workout(_ offset: Int, _ letter: Letter, _ sets: [LoggedSet] = [], _ pains: [Pain] = [], back: Bool? = nil) -> LogEntry {
+        .workout(Workout(start + offset, letter, sets: sets, pains: pains, backHurts: back))
+    }
+
+    var squats: [LoggedSet] { sets(.squat, at: 200, [6, 6, 6, 6]) }
+    var hips: [LoggedSet] { sets(.hipExtension, at: 0, [10, 10, 10]) }
+
+    func coach(_ log: LogEntry...) -> Coach { Coach(settings: settings, log: log) }
+
+    @Test func duringSquatsOnly() {
+        let coach = coach(workout(0, .a, sets(.squat, at: 200, [6]), [Pain(.squat, .squat, .lowerBack)]))
+        #expect(!coach.plan(on: start + 2).asksAboutBack)
+        #expect(coach.plan(for: .squat, on: start + 7).prescription?.weight == 150)
+    }
+
+    @Test func withinTwoDaysOfSquatting() {
+        let coach = coach(workout(0, .a, squats), .backPain(began: start + 2))
+        #expect(coach.plan(on: start + 3).asksAboutBack)
+        let squat = coach.plan(for: .squat, on: start + 7)
+        #expect(squat.prescription?.exercise == .beltSquat)
+        #expect(squat.prescription?.reps == 8...12)
+        #expect(squat.returns == start + 30)
+        let hip = coach.plan(for: .hipExtension, on: start + 7)
+        #expect(hip.prescription?.exercise == .hipThrust)
+        #expect(hip.returns == nil)
+    }
+
+    @Test func laterThanTwoDaysIsNotBlamedOnSquats() {
+        let coach = coach(workout(0, .a, squats), .backPain(began: start + 3))
+        let squat = coach.plan(for: .squat, on: start + 7)
+        #expect(squat.prescription?.exercise == .beltSquat)
+        #expect(squat.returns == nil)
+    }
+
+    @Test func overAfterTwoCalmWorkoutsButFourWeeksStillApply() {
+        let base = [workout(0, .a, squats), LogEntry.backPain(began: start + 1)]
+        let one = Coach(settings: settings, log: base + [workout(2, .b, back: false), workout(4, .c)])
+        #expect(one.plan(on: start + 6).asksAboutBack)
+        let two = Coach(settings: settings, log: base + [workout(2, .b, back: false), workout(6, .d, back: false)])
+        #expect(!two.plan(on: start + 7).asksAboutBack)
+        #expect(two.plan(for: .squat, on: start + 28).prescription?.exercise == .beltSquat)
+        #expect(two.plan(for: .squat, on: start + 29).prescription?.exercise == .squat)
+        #expect(two.plan(for: .squat, on: start + 29).prescription?.weight == 150)
+        #expect(two.plan(for: .hipExtension, on: start + 9).prescription?.weight == 0)
+        let hurt = Coach(settings: settings, log: base + [
+            workout(2, .b, back: false), workout(4, .c, back: true), workout(6, .d, back: false),
+        ])
+        #expect(hurt.plan(on: start + 7).asksAboutBack)
+    }
+
+    @Test func returningToSquats() {
+        var log = [workout(0, .a, squats), .backPain(began: start + 1),
+                   workout(2, .b, back: false), workout(4, .c, back: false)]
+        var weights: [Double] = []
+        for week in 5...13 {
+            let weight = Coach(settings: settings, log: log).plan(for: .squat, on: start + week * 7).prescription!.weight!
+            weights.append(weight)
+            log.append(workout(week * 7, .a, sets(.squat, at: weight, [5, 5, 5, 5])))
+        }
+        // One step a week to 180, which is within 10% of 200. Then the normal rules hold it there.
+        #expect(weights == [150, 155, 160, 165, 170, 175, 180, 180, 180])
+    }
+
+    @Test func afterHipExtensions() {
+        let coach = coach(workout(0, .c, hips), .backPain(began: start + 1),
+                          workout(3, .d, back: false), workout(5, .a, back: false))
+        #expect(coach.plan(for: .squat, on: start + 7).prescription?.exercise == .squat)
+        #expect(coach.plan(for: .hipExtension, on: start + 28).prescription?.exercise == .hipThrust)
+        #expect(coach.plan(for: .hipExtension, on: start + 29).prescription?.exercise == .hipExtension)
+        #expect(coach.plan(for: .hipExtension, on: start + 29).prescription?.weight == 0)
+    }
+
+    @Test func aReplacementThatHurtsIsSkipped() {
+        let coach = coach(workout(0, .c, hips), .backPain(began: start + 1),
+                          workout(7, .c, sets(.hipExtension, .hipThrust, at: 120, [10]), [Pain(.hipExtension, .hipThrust, .lowerBack)]))
+        #expect(coach.plan(for: .hipExtension, on: start + 14).prescription == nil)
+        #expect(coach.plan(for: .squat, on: start + 14).prescription?.exercise == .beltSquat)
+    }
+
+    @Test func painInAnotherExerciseSoonAfterSquats() {
+        let coach = coach(workout(0, .a, squats), workout(1, .b, sets(.row, at: 100, [10]), [Pain(.row, .row, .lowerBack)]))
+        #expect(coach.plan(for: .squat, on: start + 7).returns == start + 29)
+    }
+
+    @Test func twiceWithinSixMonthsReplacesForGood() {
+        func log(secondAt day: Int) -> [LogEntry] {
+            [workout(0, .a, squats), .backPain(began: start + 1), workout(2, .b, back: false), workout(4, .c, back: false),
+             workout(day, .a, squats), .backPain(began: start + day + 1),
+             workout(day + 2, .b, back: false), workout(day + 4, .c, back: false)]
+        }
+        let soon = Coach(settings: settings, log: log(secondAt: 100)).plan(for: .squat, on: start + 300)
+        #expect(soon.prescription?.exercise == .beltSquat)
+        #expect(soon.change!.contains("for good"))
+        let later = Coach(settings: settings, log: log(secondAt: 200)).plan(for: .squat, on: start + 300)
+        #expect(later.prescription?.exercise == .squat)
+    }
+
+    @Test func neverRaisesTheSquat() {
+        // Already back at 100 after another pain, when the back hurts too.
+        let knee = workout(0, .a, sets(.squat, at: 200, [5]), [Pain(.squat, .squat, .elsewhere, painFree: .weight(100))])
+        let during = coach(knee, workout(7, .a, sets(.squat, at: 100, [5]), [Pain(.squat, .squat, .lowerBack)]))
+        #expect(during.plan(for: .squat, on: start + 14).prescription?.weight == 75)
+        let after = coach(knee, .backPain(began: start + 20), workout(21, .b, back: false), workout(23, .c, back: false))
+        #expect(after.plan(for: .squat, on: start + 28).prescription?.weight == 100)
+
+        let lighter = coach(workout(0, .a, squats, [Pain(.squat, .squat, .lowerBack, painFree: .weight(100))]))
+        #expect(lighter.plan(for: .squat, on: start + 7).prescription?.weight == 100)
+        let none = coach(workout(0, .a, squats, [Pain(.squat, .squat, .lowerBack, painFree: .none)]))
+        #expect(none.plan(for: .squat, on: start + 7).prescription?.exercise == .beltSquat)
+    }
+
+    @Test func duringHipExtensions() {
+        let hurts = [Pain(.hipExtension, .hipExtension, .lowerBack)]
+        let once = [workout(0, .c, hips, hurts), workout(2, .d, back: false), workout(4, .a, back: false)]
+        let coach = Coach(settings: settings, log: once)
+        #expect(coach.plan(for: .hipExtension, on: start + 27).prescription?.exercise == .hipThrust)
+        #expect(coach.plan(for: .hipExtension, on: start + 28).prescription?.exercise == .hipExtension)
+        let twice = Coach(settings: settings, log: once + [workout(28, .c, hips, hurts)])
+        #expect(twice.plan(for: .hipExtension, on: start + 90).change!.contains("for good"))
+    }
+
+    @Test func oneWorkoutIsBlamedOnce() {
+        let coach = coach(workout(0, .a, squats), .backPain(began: start), workout(1, .b, back: false),
+                          workout(2, .c, back: false), .backPain(began: start + 2),
+                          workout(3, .d, back: false), workout(4, .a, back: false))
+        #expect(coach.plan(for: .squat, on: start + 30).prescription?.exercise == .squat)
+    }
+
+    @Test func beltSquatsThatHurtTheBackAreSkippedEverywhere() {
+        let kneeOnLegExtension = workout(1, .c, sets(.legExtension, at: 80, [10]),
+                                         [Pain(.legExtension, .legExtension, .elsewhere, painFree: .none)])
+        let coach = coach(workout(0, .a, squats), kneeOnLegExtension, .backPain(began: start + 2),
+                          workout(3, .b, back: false), workout(5, .d, back: false),
+                          workout(7, .a, sets(.squat, .beltSquat, at: 90, [10]), [Pain(.squat, .beltSquat, .lowerBack)]))
+        #expect(coach.plan(for: .squat, on: start + 9).prescription == nil)
+        #expect(coach.plan(for: .legExtension, on: start + 9).prescription == nil)
+    }
+
+    @Test func hipExtensionsRestartWithThreeBodyweightWorkouts() {
+        var log = [workout(0, .c, hips), .backPain(began: start + 1), workout(3, .d, back: false), workout(5, .a, back: false)]
+        for week in [10, 11, 12] {
+            let plan = Coach(settings: settings, log: log).plan(for: .hipExtension, on: start + week * 7).prescription
+            #expect(plan?.weight == 0)
+            #expect(plan?.reason.contains("week") == false)
+            log.append(workout(week * 7, .c, hips))
+        }
+        #expect(Coach(settings: settings, log: log).plan(for: .hipExtension, on: start + 91).prescription?.weight == 10)
+    }
+
+    @Test func hipThrustsFollowOrdinaryPainRulesOnceTheyAreForGood() {
+        var log: [LogEntry] = []
+        for day in [0, 40] {
+            log += [workout(day, .c, hips), .backPain(began: start + day + 1),
+                    workout(day + 3, .d, back: false), workout(day + 5, .a, back: false)]
+        }
+        log.append(workout(80, .c, sets(.hipExtension, .hipThrust, at: 120, [10]),
+                           [Pain(.hipExtension, .hipThrust, .elsewhere, painFree: .weight(100))]))
+        #expect(Coach(settings: settings, log: log).plan(for: .hipExtension, on: start + 87).prescription?.weight == 100)
+    }
+}
