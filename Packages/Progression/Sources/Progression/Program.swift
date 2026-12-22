@@ -180,20 +180,47 @@ public enum Program {
         /// 0 is bodyweight.
         public let weight: Double
         public let reps: Int
+        /// Do it only if this is the first exercise of the day.
+        public var onlyIfFirst = false
     }
 
     static func warmUps(for exercise: Exercise, at weight: Double, using weights: Weights) -> [WarmUp] {
-        func share(_ share: Double, _ reps: Int) -> WarmUp {
-            WarmUp(weight: weights.about(share, of: weight), reps: reps)
-        }
-        let bar = WarmUp(weight: 45, reps: 5)
         switch exercise {
-        // At light weights some warm-ups would be the bar again, so they are left out.
-        case .squat: return [bar] + [share(0.6, 5), share(0.8, 3)].filter { $0.weight > 45 }
-        case .bench: return [bar] + [share(0.7, 4)].filter { $0.weight > 45 }
+        case .squat, .bench:
+            let bar = WarmUp(weight: emptyBar, reps: 5)
+            // At light weights some warm-ups would be the bar again, so they are left out.
+            return [bar] + [(0.6, 5), (0.8, 3)].compactMap { share, reps in
+                guard let easy = easyToLoad(near: share, of: weight), easy > emptyBar else { return nil }
+                return WarmUp(weight: easy, reps: reps)
+            }
+        case .row:
+            let light = weights.about(0.6, of: weight)
+            return light < weight ? [WarmUp(weight: light, reps: 5, onlyIfFirst: true)] : []
         case .chinUp: return [WarmUp(weight: 0, reps: 5)]
         case .hipExtension: return weight > 0 ? [WarmUp(weight: 0, reps: 5)] : []
         default: return []
         }
+    }
+
+    private static let emptyBar = 45.0
+    private static let plates = [45, 25, 10, 5, 2.5]
+
+    /// The barbell weight with the fewest plates, at most 5% of the working weight away from its share.
+    /// Ties go to the nearest, then the lighter. `nil` if nothing fits.
+    private static func easyToLoad(near share: Double, of weight: Double) -> Double? {
+        func plateCount(_ total: Double) -> Int {
+            var side = (total - emptyBar) / 2
+            var count = 0
+            for plate in plates {
+                let fits = (side / plate).rounded(.down)
+                count += Int(fits)
+                side -= fits * plate
+            }
+            return count
+        }
+        let goal = share * weight
+        return stride(from: emptyBar, to: max(weight, emptyBar), by: 5)
+            .filter { abs($0 - goal) <= weight * 0.05 + 0.001 }
+            .min { (plateCount($0), abs($0 - goal), $0) < (plateCount($1), abs($1 - goal), $1) }
     }
 }

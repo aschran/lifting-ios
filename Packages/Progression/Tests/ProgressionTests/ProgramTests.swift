@@ -63,12 +63,29 @@ import Testing
         func warmUps(_ exercise: Exercise, _ weight: Double) -> [[Double]] {
             Program.warmUps(for: exercise, at: weight, using: exercise.usualWeights).map { [$0.weight, Double($0.reps)] }
         }
-        #expect(warmUps(.squat, 200) == [[45, 5], [120, 5], [160, 3]])
-        #expect(warmUps(.bench, 100) == [[45, 5], [70, 4]])
+        for exercise in [Exercise.squat, .bench] {
+            // Fewest plates within 5% of the working weight: 95 is one pair of 25s, where 100 takes two pairs.
+            #expect(warmUps(exercise, 125) == [[45, 5], [75, 5], [95, 3]])
+            #expect(warmUps(exercise, 225) == [[45, 5], [135, 5], [185, 3]])
+            #expect(warmUps(exercise, 245) == [[45, 5], [135, 5], [185, 3]])
+            #expect(warmUps(exercise, 100) == [[45, 5], [55, 5], [75, 3]])  // ties go to the lighter
+            #expect(warmUps(exercise, 75) == [[45, 5], [60, 3]])  // 60% would be the bar again
+            #expect(warmUps(exercise, 45) == [[45, 5]])
+        }
         #expect(warmUps(.chinUp, 20) == [[0, 5]])
         #expect(warmUps(.hipExtension, 0) == [])
         #expect(warmUps(.hipExtension, 10) == [[0, 5]])
-        #expect(warmUps(.row, 100) == [])
+        #expect(warmUps(.legCurl, 100) == [])
+        #expect(warmUps(.otherRow, 100) == [])
+    }
+
+    @Test func rowsWarmUpOnlyWhenTheyComeFirst() {
+        let settings = Settings(startingWeights: [.init(.row, .row): 90, .init(.benchB, .bench): 125],
+                                weights: [.row: Weights([30, 48, 60, 90])])
+        let plan = Coach(settings: settings, log: []).plan(on: start, letter: .b)
+        func warmUps(_ slot: Slot) -> [Program.WarmUp] { plan.slots.first { $0.slot == slot }!.prescription!.warmUps }
+        #expect(warmUps(.row) == [Program.WarmUp(weight: 48, reps: 5, onlyIfFirst: true)])
+        #expect(warmUps(.benchB).allSatisfy { !$0.onlyIfFirst })
     }
 
     @Test func calendarDays() {
