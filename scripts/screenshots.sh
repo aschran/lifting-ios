@@ -30,7 +30,9 @@ shoot() { # scheme, udid, app path, bundle id, output name
   sleep 15
   xcrun simctl io "$2" screenshot "$OUT/$5.png"
   # A crashed app would leave the home screen in the picture, so check it is still running.
-  xcrun simctl spawn "$2" launchctl list | grep -q "$4" || { echo "$4 is not running"; exit 1; }
+  # Read the whole list first: with pipefail, `grep -q` closing the pipe early looks like a failure.
+  local running; running=$(xcrun simctl spawn "$2" launchctl list)
+  grep -q "$4" <<<"$running" || { echo "$4 is not running"; exit 1; }
   xcrun simctl shutdown "$2"
 }
 
