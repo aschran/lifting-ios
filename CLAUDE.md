@@ -6,8 +6,10 @@
 
 ## Building
 
-- There is usually no Mac available. GitHub Actions does all builds, and pull requests run `CI`.
+- There is usually no Mac available. GitHub Actions does all builds, and pull requests run `CI`: tests on Linux, then an app build on a Mac only when `scripts/needs-mac.sh` says the change could affect it. Keep Mac work to what Linux can't do.
 - Edit `project.yml`, never an `.xcodeproj`. Minimum OS versions are set there, and `Packages/Progression/Package.swift` must match.
+- GitHub drops a job when no Mac is free for about 15 minutes. `retry.yml` starts it again, for up to about two days. It only acts on runs that failed for that reason.
+- `CI` doesn't run after a merge, so merge only commits that passed.
 - See the screens by opening the `screenshots` artifact on a CI run.
 - Every push to `main` that changes more than Markdown uploads a TestFlight build. The workflow can also be started by hand. TestFlight builds expire after 90 days.
 

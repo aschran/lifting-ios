@@ -1,16 +1,36 @@
 name: CI
-# Builds and tests without secrets.
+# Tests on Linux, then builds the apps on a Mac only if the change could affect them. No secrets.
+# Nothing runs after a merge: main moves to commits that already passed, and TestFlight builds them.
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    outputs:
+      needs-mac: ${{ steps.changes.outputs.needs-mac }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2 # a pull request is checked out as a merge, so its first parent is main
+      - name: Decide whether a Mac is needed
+        id: changes
+        run: scripts/needs-mac.sh >> "$GITHUB_OUTPUT"
+      - name: Test the scripts
+        run: scripts/test-scripts.sh
+      - run: swift --version
+      - name: Test the Progression package
+        run: swift test --package-path Packages/Progression
   build:
+    needs: test
+    if: needs.test.outputs.needs-mac == 'true'
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
@@ -18,8 +38,6 @@ jobs:
         with:
           persist-credentials: false
       - run: xcodebuild -version
-      - name: Test the Progression package
-        run: swift test --package-path Packages/Progression
       - name: Generate the Xcode project
         run: scripts/generate-project.sh
       - name: Build both apps and take screenshots
