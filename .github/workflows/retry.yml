@@ -1,0 +1,34 @@
+name: Retry when no Mac is free
+# GitHub drops a job when no machine becomes free, after about 15 minutes for Macs, and has no
+# setting for it. This starts such jobs again, for up to about two days. Real failures are left alone.
+on:
+  workflow_run:
+    workflows: [CI, TestFlight]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      run:
+        description: ID of the run to keep retrying
+        required: true
+permissions:
+  actions: write # to start the job again
+  checks: read # to see why it stopped
+  contents: read
+  pull-requests: read
+concurrency:
+  group: retry-${{ inputs.run || github.event.workflow_run.id }}
+jobs:
+  retry:
+    if: github.event_name == 'workflow_dispatch' || contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      # Always the scripts on main, never those of the run being retried.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - run: scripts/retry.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run || github.event.workflow_run.id }}
