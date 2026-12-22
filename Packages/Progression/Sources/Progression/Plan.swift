@@ -26,6 +26,10 @@ public struct Prescription: Equatable, Sendable {
     public let warmUps: [Program.WarmUp]
     /// Set when the exercise is ready to go up but its next weight is only a guess.
     public let nextWeightQuestion: NextWeightQuestion?
+    /// Working back up after pain: a lighter return to an earlier weight, or hip extensions restarted after
+    /// back pain. Not a first slow start, and not a return from time off. While true, a weight changed by hand
+    /// should count as `HandChange.Scope.fromNowOn` unless the person says otherwise.
+    public let isComingBackFromPain: Bool
     /// One or two sentences for the person lifting.
     public let reason: String
 

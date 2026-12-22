@@ -24,6 +24,8 @@ struct Track: Sendable {
     /// Hip extensions start slowly: bodyweight workouts still to do. 0 means adding weight after each
     /// workout. `nil` means normal rules.
     var slowStart: Int?
+    /// The slow start is a repeat because of back pain, not the first one or one after time off.
+    var slowStartIsAfterPain = false
 
     /// Workouts done, for a gentle start.
     var workouts = 0
@@ -40,6 +42,7 @@ struct Track: Sendable {
     var ignoresTimeOff = false
 
     var isComingBack: Bool { old != nil }
+    var isComingBackFromPain: Bool { isComingBack || slowStart != nil && slowStartIsAfterPain }
 
     mutating func restartCount() {
         good = 0

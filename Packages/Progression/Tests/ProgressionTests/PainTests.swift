@@ -77,6 +77,29 @@ import Testing
         #expect(bench.reason.contains("One more like it"))
     }
 
+    @Test func saysWhenAnExerciseIsComingBackFromPain() {
+        func isBack(_ weekly: Weekly) -> Bool { weekly.plan.prescription!.isComingBackFromPain }
+
+        var row = Weekly(.row, at: 100)
+        #expect(!isBack(row))
+        row.hurt(.elsewhere, .weight(95), reps: 10)
+        #expect(isBack(row))
+        row.did(10, 10, 10)
+        #expect(row.next == 100)
+        #expect(!isBack(row))
+
+        // Time off and a first slow start aren't pain.
+        row.wait(20)
+        #expect(row.next == 90)
+        #expect(!isBack(row))
+        var hips = Weekly(.hipExtension, at: nil)
+        #expect(!isBack(hips))
+        hips.did(12, 12, 12, left: 4)
+        hips.wait(60)
+        #expect(hips.next == 0)
+        #expect(!isBack(hips))
+    }
+
     @Test func bothBenchDaysAreOneExerciseForPain() {
         let settings = Settings(startingWeights: [
             .init(.benchB, .bench): 120, .init(.benchD, .bench): 110,
@@ -442,6 +465,21 @@ import Testing
             log.append(workout(week * 7, .c, hips))
         }
         #expect(Coach(settings: settings, log: log).plan(for: .hipExtension, on: start + 91).prescription?.weight == 10)
+    }
+
+    @Test func saysWhenSquatsAndHipExtensionsAreComingBack() {
+        var log = [workout(0, .a, squats), .backPain(began: start + 1),
+                   workout(2, .b, back: false), workout(4, .c, back: false)]
+        func isBack(_ slot: Slot, _ day: Int) -> Bool {
+            Coach(settings: settings, log: log).plan(for: slot, on: start + day).prescription!.isComingBackFromPain
+        }
+        #expect(!isBack(.squat, 7))  // belt squats, which didn't hurt
+        #expect(isBack(.squat, 35))
+        #expect(isBack(.hipExtension, 9))
+        for week in 1...3 { log.append(workout(week * 7 + 2, .c, hips)) }
+        #expect(isBack(.hipExtension, 30))  // still adding weight after each workout
+        log.append(workout(30, .c, sets(.hipExtension, at: 10, [12, 10, 10])))
+        #expect(!isBack(.hipExtension, 37))  // normal rules from here
     }
 
     @Test func hipThrustsFollowOrdinaryPainRulesOnceTheyAreForGood() {

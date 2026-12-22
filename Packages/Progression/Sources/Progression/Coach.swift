@@ -240,7 +240,8 @@ public struct Coach: Sendable {
             exercise: exercise, target: target, sets: sets, bonusSets: rules.bonusSets,
             reps: rules.reps(for: exercise), repsLeft: gentle?.repsLeft ?? rules.repsLeft,
             rest: alone ? Program.tricepsRestAlone : rules.rest, warmUps: warmUps,
-            nextWeightQuestion: isFinding ? nil : track.nextWeightQuestion, reason: reason
+            nextWeightQuestion: isFinding ? nil : track.nextWeightQuestion,
+            isComingBackFromPain: track.isComingBackFromPain, reason: reason
         )
     }
 
@@ -529,6 +530,7 @@ public struct Coach: Sendable {
 
     private func returnToHipExtensions(_ track: inout Track) {
         restartHipExtensions(&track, "Start again with bodyweight after back pain.")
+        track.slowStartIsAfterPain = true
     }
 
     private func restartHipExtensions(_ track: inout Track, _ why: String) {
@@ -536,6 +538,7 @@ public struct Coach: Sendable {
         track.old = nil
         track.normalAt = nil
         track.slowStart = 3
+        track.slowStartIsAfterPain = false
         track.ignoresTimeOff = true
     }
 
