@@ -2,7 +2,7 @@
 ///
 /// Nothing is remembered between uses: the coach replays the whole log each time. So correcting an old
 /// set corrects everything after it. A workout still in progress can be the last entry, to see what one
-/// finished exercise means for next time.
+/// finished exercise means for next time. For what to do today, keep the plan made before it started.
 public struct Coach: Sendable {
     typealias Key = Settings.Key
 
@@ -33,7 +33,7 @@ public struct Coach: Sendable {
     private static let sixMonths = 183
     private static let fewerSetsFor = 14
     /// Losing reps longer ago than this no longer counts as slipping now.
-    private static let recently = 14
+    private static let recently = 21
 
     private let settings: Settings
     private var weights: [Exercise: Weights]
@@ -217,6 +217,7 @@ public struct Coach: Sendable {
             sets = 3
             reason += " No fourth set until \(until)."
         }
+        let isFinding = if case .find = target { true } else { false }
         let warmUps = if case .weight(let weight) = target {
             Program.warmUps(for: exercise, at: weight, using: weights(exercise))
         } else {
@@ -227,7 +228,7 @@ public struct Coach: Sendable {
             exercise: exercise, target: target, sets: sets, bonusSets: rules.bonusSets,
             reps: rules.reps(for: exercise), repsLeft: gentle?.repsLeft ?? rules.repsLeft,
             rest: alone ? Program.tricepsRestAlone : rules.rest, warmUps: warmUps,
-            nextWeightQuestion: track.nextWeightQuestion, reason: reason
+            nextWeightQuestion: isFinding ? nil : track.nextWeightQuestion, reason: reason
         )
     }
 
@@ -253,12 +254,20 @@ public struct Coach: Sendable {
             tracks[key]!.move(to: weight, "You set the weight to \(exercise.describe(weight)).")
             tracks[key]!.finishComingBackIfReady()
             tracks[key]!.setByHand = day
+            tracks[key]!.nextWeightQuestion = nil
             if tracks[key]!.slowStart != nil && weight > 0 { tracks[key]!.slowStart = 0 }
         case .weightCorrected(_, let exercise, let guess, let real):
             // The list of weights was already corrected for the whole log. This is for a starting weight.
-            for key in tracks.keys where key.exercise == exercise && tracks[key]!.weight == guess && guess != real {
-                tracks[key]!.move(to: real, "\(exercise.describe(real)) is the nearest real weight.")
-                tracks[key]!.wentUpFrom = nil
+            guard guess != real else { return }
+            for key in tracks.keys where key.exercise == exercise {
+                if tracks[key]!.weight == guess {
+                    tracks[key]!.move(to: real, "\(exercise.describe(real)) is the nearest real weight.")
+                    tracks[key]!.wentUpFrom = nil
+                }
+                if tracks[key]!.old == guess {
+                    tracks[key]!.normalAt! *= real / guess
+                    tracks[key]!.old = real
+                }
             }
         case .fourthSetsAnswer(let day, let skip):
             if skip { fewerSetsUntil = day + Self.fewerSetsFor }
@@ -311,6 +320,15 @@ public struct Coach: Sendable {
 
         if !pains.isEmpty {
             hurt(key, pains: pains, liftedWeight: sets.map(\.weight).max(), on: workout.day)
+            // A lighter weight chosen by hand is a limit.
+            let choseWeight = workout.handChanges.contains {
+                $0.slot == key.slot && $0.exercise == key.exercise && $0.scope == .fromNowOn
+            }
+            if choseWeight, let chosen = sets.last?.weight, let next = tracks[key]!.weight, chosen < next {
+                let old = tracks[key]!.old ?? next
+                tracks[key]!.startComingBack(at: chosen, old: old, normalAt: tracks[key]!.normalAt ?? old,
+                                             "You changed the weight to \(key.exercise.describe(chosen)).")
+            }
         } else {
             if isOriginal {
                 // Doing the original without pain ends any hold on it.
@@ -360,6 +378,8 @@ public struct Coach: Sendable {
         let usedWeight = liftedWeight ?? prescription(key.slot, key.exercise, on: day).weight
         var track = tracks[key]!
         defer { tracks[key] = track }
+        // The weight had to be found again, and nothing was lifted, so it still does.
+        if usedWeight == nil { track.weight = nil }
 
         let used = [usedWeight, track.weight, liftedWeight == nil ? track.wentUpFrom : nil]
             .compactMap { $0 }.min()
@@ -386,6 +406,14 @@ public struct Coach: Sendable {
             if onlyIfPainFree || inUse && answers.contains(.none) { replacementHurts[key.slot] = 0 }
         }
 
+        let repeated = isOriginal ? settings.repeatedPain[key.slot] : nil
+        if repeated == .drop && hurtBefore {
+            holds[key.slot] = .dropped
+        }
+        if isBack && key.exercise == .hipExtension {
+            returnToHipExtensions(&track)
+            return
+        }
         guard let used, let old else {
             if pains.contains(where: { $0.painFree == .none }) && isOriginal { hold(key.slot) }
             track.reason = "It hurt last time, so start very light."
@@ -393,19 +421,10 @@ public struct Coach: Sendable {
         }
 
         if isBack && key.exercise == .squat {
-            if answers.contains(.none) && isOriginal { hold(key.slot) }
+            let nothingLighter = painFree == nil && weights.next(below: used) == nil
+            if answers.contains(.none) || nothingLighter { hold(key.slot) }
             returnToSquats(&track, old: old, hurtAt: used,
                            painFree: answers.contains(.none) ? weights.about(0.5, of: old) : painFree)
-            return
-        }
-        if isBack && key.exercise == .hipExtension {
-            returnToHipExtensions(&track)
-            return
-        }
-
-        let repeated = isOriginal ? settings.repeatedPain[key.slot] : nil
-        if repeated == .drop && hurtBefore {
-            holds[key.slot] = .dropped
             return
         }
         if case .restart(let start) = repeated, hurtLastTime {
@@ -443,6 +462,7 @@ public struct Coach: Sendable {
     }
 
     private mutating func hold(_ slot: Slot) {
+        if holds[slot] == .dropped { return }
         holds[slot] = .untilSettled(calmTurns: 0)
         replacementHurts[slot] = nil
     }

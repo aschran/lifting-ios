@@ -21,6 +21,7 @@ public struct Weights: Equatable, Sendable {
     }
 
     mutating func add(_ weight: Double) {
+        if known.contains(weight) { return }
         all = Set(all + [weight]).sorted()
         known.insert(weight)
     }

@@ -61,5 +61,10 @@ struct Weekly {
             pains: [Pain(slot, today.exercise, place, painFree: painFree)])
     }
 
+    /// Reports pain before the first set.
+    mutating func hurtInWarmUp() {
+        add([], pains: [Pain(slot, Program.rules(for: slot).exercise, .elsewhere)])
+    }
+
     mutating func wait(_ days: Int) { day = day + days }
 }

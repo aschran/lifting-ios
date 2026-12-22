@@ -101,6 +101,36 @@ import Testing
         #expect(bench.next == 170)
     }
 
+    @Test func painInAWarmUpAfterALongBreakStillMeansFindingTheWeight() {
+        var bench = Weekly(.benchB, at: 200)
+        bench.did(6, 6, 6, 6)
+        bench.wait(400)
+        bench.hurtInWarmUp()
+        #expect(bench.plan.prescription?.target == .find(old: nil))
+    }
+
+    @Test func dropsEvenWithoutAWeight() {
+        var crunch = Weekly(.crunch, at: nil, settings: Settings(repeatedPain: [.crunch: .drop]))
+        for _ in 1...2 { crunch.hurtInWarmUp() }
+        #expect(crunch.plan.prescription == nil)
+    }
+
+    @Test func aCorrectedWeightIsNotTheWayBack() {
+        var row = Weekly(.row, at: 105)
+        row.hurtInWarmUp()
+        #expect(row.next == 95)
+        row.log.append(.weightCorrected(row.day, .row, guess: 105, real: 110))
+        for _ in 1...2 { row.did(10, 10, 10) }
+        #expect(row.next == 110)
+    }
+
+    @Test func aLighterWeightChosenByHandIsALimit() {
+        var bench = Weekly(.benchB, at: 120)
+        bench.add(sets(.benchB, at: 120, [6]) + sets(.benchB, at: 100, [6, 6]),
+                  pains: [Pain(.benchB, .bench, .elsewhere)], change: .fromNowOn)
+        #expect(bench.next == 100)
+    }
+
     @Test func tricepsRestLongerWithoutCurls() {
         var curl = Weekly(.curl, at: 40)
         #expect(curl.coach.plan(for: .triceps, on: start).prescription?.rest == 60)
@@ -276,6 +306,12 @@ import Testing
         #expect(lighter.plan(for: .squat, on: start + 7).prescription?.weight == 100)
         let none = coach(workout(0, .a, squats, [Pain(.squat, .squat, .lowerBack, painFree: .none)]))
         #expect(none.plan(for: .squat, on: start + 7).prescription?.exercise == .beltSquat)
+    }
+
+    @Test func theEmptyBarHurting() {
+        let bar = Settings(startingWeights: [.init(.squat, .squat): 45])
+        let coach = Coach(settings: bar, log: [workout(0, .a, sets(.squat, at: 45, [5]), [Pain(.squat, .squat, .lowerBack)])])
+        #expect(coach.plan(for: .squat, on: start + 7).prescription?.exercise == .beltSquat)
     }
 
     @Test func duringHipExtensions() {

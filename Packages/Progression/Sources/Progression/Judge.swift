@@ -41,10 +41,15 @@ struct Judge {
                 ?? "Last time's weight was for that day only."
             return
         }
-        if scope == .fromNowOn {
-            changeWeight(&track, to: last.weight)
+        let isFinding = (track.weight == nil || longOff) && !track.isComingBack
+        let chosen = allSets.last!.weight
+        let alwaysChosen = allSets.allSatisfy { $0.weight == chosen }
+
+        // Changing the weight is part of finding one, so that isn't a choice.
+        if scope == .fromNowOn && (alwaysChosen || !isFinding) {
+            changeWeight(&track, to: chosen)
             track.finishComingBackIfReady()
-            if !oneWeight || track.isComingBack { return }
+            if !alwaysChosen || track.isComingBack { return }
         } else if track.isComingBack {
             if let old = track.old, oneWeight, last.weight >= old {
                 changeWeight(&track, to: last.weight)
@@ -53,7 +58,7 @@ struct Judge {
                 stepBack(&track, oneWeight: oneWeight)
                 return
             }
-        } else if track.weight == nil || longOff {
+        } else if isFinding {
             guard let found = foundWeight else {
                 let tooHard = exercise.isBodyweight && allSets.allSatisfy { $0.weight == 0 && $0.reps < bottom }
                 let times = tooHard ? track.tooHeavy + 1 : 0

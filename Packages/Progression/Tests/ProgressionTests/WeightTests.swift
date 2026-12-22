@@ -319,6 +319,19 @@ import Testing
         #expect(curl.next == 30)
     }
 
+    @Test func findingIsTheSameWhenChangesAreMarked() {
+        var curl = Weekly(.curl, at: nil)
+        curl.add([10, 15, 20, 25, 30].flatMap { sets(.curl, at: $0, [$0 == 30 ? 9 : 12], left: $0 == 30 ? 1 : 4) },
+                 change: .fromNowOn)
+        #expect(curl.next == 30)
+    }
+
+    @Test func aWeightChosenInABonusSetSticks() {
+        var raises = Weekly(.lateralRaise, at: 100)
+        raises.add(sets(.lateralRaise, at: 100, [10, 10, 10]) + sets(.lateralRaise, at: 90, [12]), change: .fromNowOn)
+        #expect(raises.next == 90)
+    }
+
     @Test func repsAboveTheRangeDoNotFit() {
         var curl = Weekly(.curl, at: nil)
         curl.add(sets(.curl, at: 10, [25, 25], left: 4))
@@ -422,6 +435,14 @@ import Testing
         row.log.append(.weightCorrected(row.day, .row, guess: 105, real: 105))
         #expect(row.plan.prescription?.nextWeightQuestion == nil)
         #expect(row.next == 105)
+    }
+
+    @Test func stopsAskingOnceTheQuestionIsOld() {
+        var row = Weekly(.row, at: 100)
+        for _ in 1...2 { row.did(12, 10, 10) }
+        #expect(row.coach.plan(for: .row, on: row.day + 60).prescription?.nextWeightQuestion == nil)
+        row.log.append(.weightSet(row.day, .row, .row, 60))
+        #expect(row.plan.prescription?.nextWeightQuestion == nil)
     }
 
     @Test func asksEvenWhenTheGuessIsABigStep() {
@@ -564,7 +585,8 @@ import Testing
     }
 
     @Test func oldLossesExpire() {
-        #expect(coach(log(slipping)).plan(on: start + 29).slipping.isEmpty)
+        #expect(!coach(log(slipping)).plan(on: start + 35).slipping.isEmpty)
+        #expect(coach(log(slipping)).plan(on: start + 36).slipping.isEmpty)
     }
 
     @Test func skippingFourthSetsForTwoWeeks() {
