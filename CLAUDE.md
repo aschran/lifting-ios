@@ -9,6 +9,8 @@
 - There is usually no Mac available. GitHub Actions does all builds, and pull requests run `CI`.
 - Edit `project.yml`, never an `.xcodeproj`. Minimum OS versions are set there, and `Packages/Progression/Package.swift` must match.
 - See the screens by opening the `screenshots` artifact on a CI run.
+- `scripts/screenshots.sh` runs one simulator at a time on purpose. Booting two during a build hung the build machine until the job timed out. The simulator step normally takes about 9 minutes.
+- "The job was not acquired by Runner" means GitHub had no free Mac, not that the code failed. Run it again.
 - Every push to `main` that changes more than Markdown uploads a TestFlight build. The workflow can also be started by hand. TestFlight builds expire after 90 days.
 
 ## Signing

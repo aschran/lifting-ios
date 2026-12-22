@@ -22,9 +22,12 @@ pick() { # sdk, runtime platform, device name pattern
 }
 
 shoot() { # scheme, udid, app path, bundle id, output name
+  echo "$(date +%T) building $1"
   xcodebuild build -quiet -project Lifting.xcodeproj -scheme "$1" \
     -destination "id=$2" -derivedDataPath "$DERIVED"
+  echo "$(date +%T) booting the simulator"
   xcrun simctl bootstatus "$2" -b >/dev/null
+  echo "$(date +%T) installing and launching"
   xcrun simctl install "$2" "$3"
   xcrun simctl launch "$2" "$4"
   sleep 15
@@ -38,5 +41,6 @@ shoot() { # scheme, udid, app path, bundle id, output name
 
 phone=$(pick iphonesimulator iOS '^iPhone \d+ Pro$')
 watch=$(pick watchsimulator watchOS '^Apple Watch Series \d+ \(46mm\)$')
+# One simulator at a time: booting both while building hung the build machine.
 shoot Lifting "$phone" "$DERIVED/Build/Products/Debug-iphonesimulator/Lifting.app" com.schran.lifting iphone
 shoot LiftingWatch "$watch" "$DERIVED/Build/Products/Debug-watchsimulator/LiftingWatch.app" com.schran.lifting.watchkitapp watch
