@@ -64,18 +64,28 @@ import Testing
             Program.warmUps(for: exercise, at: weight, using: exercise.usualWeights).map { [$0.weight, Double($0.reps)] }
         }
         for exercise in [Exercise.squat, .bench] {
-            // Fewest plates within 5% of the working weight: 95 is one pair of 25s, where 100 takes two pairs.
-            #expect(warmUps(exercise, 125) == [[45, 5], [75, 5], [95, 3]])
+            #expect(warmUps(exercise, 145) == [[45, 5], [95, 5], [115, 3]])
+            #expect(warmUps(exercise, 185) == [[45, 5], [95, 5], [145, 3]])  // a pair of 25s, then another
+            #expect(warmUps(exercise, 205) == [[45, 5], [135, 5], [155, 3]])
             #expect(warmUps(exercise, 225) == [[45, 5], [135, 5], [185, 3]])
-            #expect(warmUps(exercise, 245) == [[45, 5], [135, 5], [185, 3]])
-            #expect(warmUps(exercise, 100) == [[45, 5], [55, 5], [75, 3]])  // ties go to the lighter
-            #expect(warmUps(exercise, 75) == [[45, 5], [60, 3]])  // 60% would be the bar again
+            #expect(warmUps(exercise, 125) == [[45, 5], [65, 5], [95, 3]])  // ties go to the nearest pair
+            #expect(warmUps(exercise, 227) == warmUps(exercise, 225))  // no plates make 227
+            #expect(warmUps(exercise, 85) == [[45, 5], [65, 3]])  // the middle one would be the bar again
+            #expect(warmUps(exercise, 50) == [[45, 5]])
             #expect(warmUps(exercise, 45) == [[45, 5]])
         }
         #expect(warmUps(.chinUp, 20) == [[0, 5]])
         #expect(warmUps(.hipExtension, 0) == [])
         #expect(warmUps(.hipExtension, 10) == [[0, 5]])
         #expect(warmUps(.legCurl, 100) == [])
+    }
+
+    @Test func barbellWarmUpsStayNearTheirShare() {
+        for weight in [100.0, 110, 135, 160, 190, 230, 260, 315, 600] {  // 600 needs more than 3 of a plate
+            let (middle, last) = BarbellWarmUps.pick(for: weight)
+            #expect((0.5...0.7).contains(middle! / weight))
+            #expect((0.75...0.85).contains(last! / weight))
+        }
     }
 
     @Test func rowsWarmUpOnlyWhenTheyComeFirst() {

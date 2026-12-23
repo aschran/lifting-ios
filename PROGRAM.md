@@ -1,6 +1,6 @@
 # Training program
 
-**Version 1.2.** A four-day program for building muscle in short workouts. The app follows this document. Weights, gentle starts and other personal settings are not in this repo. The app loads them from private storage.
+**Version 1.3.** A four-day program for building muscle in short workouts. The app follows this document. Weights, gentle starts and other personal settings are not in this repo. The app loads them from private storage.
 
 ## Goals, in order
 
@@ -181,7 +181,7 @@ These are cautious defaults, not medical advice. Get persistent, sharp or spread
 - **Row or its replacement:** one set of 5 at about 60%, only when it's the first exercise of the day.
 - **Chin-ups, and hip extensions once weight is added:** one easy bodyweight set of about 5.
 - **Everything else:** none.
-- **Barbell weights that are easy to load:** move a warm-up by up to 5% of the working weight if that needs fewer plates. For example, for 125 lb use 95 for the last warm-up instead of 100, because it takes only a pair of 25s. A warm-up that would be the empty bar again is left out.
+- **Squat and bench weights that are quick to load:** choose the two warm-up weights together, for the fewest plates taken off and put on in total between the empty bar and the working weight. The first may be 50–70% of the working weight and the second 75–85%. Use at most 3 of each plate per side when possible. Ties go to the pair closest to 60% and 80%. For example, 185 lb gives 95 and then 145: a pair of 25s, then another pair. A warm-up that would be the empty bar again is left out.
 
 ## Short on time
 
