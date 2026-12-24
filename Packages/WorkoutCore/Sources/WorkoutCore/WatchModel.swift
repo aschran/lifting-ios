@@ -40,12 +40,13 @@ public final class WatchModel {
         verdict = Verdict(session, now: now())
     }
 
-    /// Shows the newest workout that is still going.
+    /// Shows the newest workout if it is still going. An older one that never ended here is over: the phone
+    /// has started another since, and says how it ended.
     private func choose() {
         let was = session?.state.id
         session = journals.values.compactMap { Session(context: context, events: $0) }
-            .filter { $0.state.finished == nil && !$0.state.isDeleted }
             .max { $0.state.beginning.time < $1.state.beginning.time }
+            .flatMap { $0.state.finished == nil && !$0.state.isDeleted ? $0 : nil }
         if session != nil {
             justFinished = false
         } else if let was, let state = journals[was].flatMap(WorkoutState.init) {
@@ -99,7 +100,7 @@ public final class WatchModel {
 
     public func checkForForgottenWorkout() {
         guard let state = session?.state, let end = state.endsByItself, now() >= end else { return }
-        perform(state.isEmpty ? .deleted : .finished(at: state.lastEnd ?? state.beginning.time, byItself: true))
+        perform(.finished(at: state.lastEnd ?? state.beginning.time, byItself: true))
     }
 
     public func message() -> SyncMessage { SyncMessage(events: journals.values.flatMap { $0 }) }

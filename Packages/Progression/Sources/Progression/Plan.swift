@@ -49,6 +49,14 @@ public struct SlotPlan: Equatable, Codable, Sendable {
     public let change: String?
     /// The earliest day the original can return, when a date is known.
     public let returns: CalendarDay?
+
+    public init(slot: Slot, prescription: Prescription?, replacement: Prescription?, change: String?, returns: CalendarDay?) {
+        self.slot = slot
+        self.prescription = prescription
+        self.replacement = replacement
+        self.change = change
+        self.returns = returns
+    }
 }
 
 public struct WorkoutPlan: Equatable, Codable, Sendable {

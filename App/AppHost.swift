@@ -32,7 +32,6 @@ final class AppHost {
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var timer: Task<Void, Never>?
     @ObservationIgnored private var shownExercise: SetRef?
-    @ObservationIgnored private var finishedCount = 0
     /// Screens with made-up data, for screenshots and tests.
     @ObservationIgnored let isDemo: Bool
 
@@ -56,13 +55,13 @@ final class AppHost {
     func open() {
         PopUpActions.perform = { [unowned self] in act($0) }
         phone.changed = { [unowned self] in changed() }
-        finishedCount = phone.log.workouts.count
         #if DEBUG
         if isDemo {
             Demo.requested?.show(self)
             return
         }
         #endif
+        phone.workoutEnded = { [unowned self] workout, isRecorded in if !isRecorded { health.save(workout) } }
         link = Link(outgoing: { [unowned self] in phone.message() }, incoming: { [unowned self] in
             // Enough time to save, answer and update the pop-up when woken in the background.
             keepAwake(for: 1)
@@ -104,18 +103,11 @@ final class AppHost {
         updateNotifications()
         // Covers the change after 15 seconds and the upload, when the app is in the background.
         if let rest = currentRest, rest.lockedUntil > phone.now() { popUpAfterLock(rest.lockedUntil) }
-        if phone.log.workouts.count > finishedCount, let last = phone.log.workouts.last {
-            finishedCount = phone.log.workouts.count
-            if !(lastSession?.isRecordedByWatch ?? false) { health.save(last) }
-        }
-        lastSession = phone.session?.state ?? lastSession
         if phone.session == nil && phone.waiting > 0 {
             keepAwake(for: 25)
             Task { await phone.upload() }
         }
     }
-
-    @ObservationIgnored private var lastSession: WorkoutState?
 
     private var currentRest: WorkoutState.Rest? {
         if case .rest(let rest) = phone.session?.state.phase { rest } else { nil }

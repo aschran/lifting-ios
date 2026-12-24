@@ -318,7 +318,7 @@ private struct StationSheet: View {
                         detail: isRunning ? (state.running?.start == nil ? nil : "Keeps the start time")
                             : back.map { "\(line.exercise.label(line.weight)). Then back to \($0)" }, look: .go) {
                         host.sheet = nil
-                        if station.isBonusSet {
+                        if station.isBonusSet && !isRunning {
                             host.phone.perform(.startedBonus(station))
                             host.phone.perform(.ordered(state.order(doingFirst: station)))
                         } else {

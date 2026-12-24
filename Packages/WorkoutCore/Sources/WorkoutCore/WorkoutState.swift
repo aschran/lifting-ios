@@ -164,7 +164,12 @@ public struct WorkoutState: Equatable, Sendable {
     public internal(set) var skipFourthSets: Bool?
     public internal(set) var finished: Date?
     public internal(set) var finishedByItself = false
-    public internal(set) var isDeleted = false
+    private var wasDeleted = false
+    /// Deleted by choice, or forgotten with nothing in it. A set that turns up later from the other device
+    /// brings a forgotten workout back.
+    public var isDeleted: Bool { wasDeleted || finishedByItself && isEmpty }
+    /// The last time anything was done.
+    private var lastActivity: Date
     public internal(set) var isRecordedByWatch = false
 
     /// When the current set became current, and whether that was by logging or skipping the one before.
@@ -184,6 +189,9 @@ public struct WorkoutState: Equatable, Sendable {
         lines = beginning.plan.slots.compactMap(Line.init)
         order = beginning.order
         currentSince = beginning.time
+        lastActivity = beginning.time
+        // A poor order chosen before the start can still be put back.
+        if hasPoorOrder { previousOrder = Station.usualOrder(for: beginning.plan) }
         for event in sorted where event.workout == id && event.id != first.id { apply(event) }
     }
 
@@ -247,12 +255,15 @@ public struct WorkoutState: Equatable, Sendable {
             skip(refs, why)
             isLogging = true
         case .unskipped(let refs):
-            for ref in refs where self[ref.slot]?.sets[ref.number]?.skipReason != nil {
+            for ref in refs {
+                guard let why = self[ref.slot]?.sets[ref.number]?.skipReason else { continue }
                 self[ref.slot]!.sets[ref.number] = nil
-                // Going on after all takes back "stop for today".
-                if self[ref.slot]!.stopped {
+                // Going on after all takes back "stop for today", but not for a set skipped for another reason.
+                if self[ref.slot]!.stopped && why == .itHurts {
                     self[ref.slot]!.stopped = false
                     self[ref.slot]!.pains.removeLast()
+                    let normal = self[ref.slot]!.normalSets
+                    self[ref.slot]!.sets = self[ref.slot]!.sets.filter { $0.key <= normal || $0.value.skipReason != .itHurts }
                 }
             }
             if running == nil { pick = nil }
@@ -309,19 +320,22 @@ public struct WorkoutState: Equatable, Sendable {
         case .answeredWeight(let slot, let exercise, let answer): weightAnswers[.init(slot, exercise)] = answer
         case .answeredFourthSets(let skip): skipFourthSets = skip
         case .replanned(let plan):
-            guard let line = self[plan.slot], !line.isStarted, !line.switched, line.sets.isEmpty,
-                  running?.ref.slot != plan.slot, plan.prescription?.sets == line.normalSets,
-                  var new = Line(plan) else { return }
-            new.warmedUp = line.warmedUp
-            new.pains = line.pains
-            self[plan.slot] = new
+            replan(plan)
         case .finished(let at, let byItself):
-            finished = max(at, lastEnd ?? at)
+            if byItself {
+                // Decided by a device that didn't know the workout was still going, or already finished.
+                guard finished == nil, event.at >= lastActivity + patience - 1 else { return }
+                finished = lastEnd ?? at
+            } else {
+                finished = max(at, lastEnd ?? at)
+            }
             finishedByItself = byItself
-        case .deleted: isDeleted = true
+            return
+        case .deleted: wasDeleted = true
         case .recordingInHealth: isRecordedByWatch = true
         }
 
+        if event.action != .recordingInHealth { lastActivity = max(lastActivity, event.at) }
         if let running, self[running.ref.slot]?.isResolved(running.ref.number) ?? true { self.running = nil }
         if let pick, self[pick]?.isDone ?? true { self.pick = nil }
         if let ref = lastResolved, isLogging, let station = order.first(where: {
@@ -346,6 +360,31 @@ public struct WorkoutState: Equatable, Sendable {
             bonusStarted.insert(Station([running.ref.slot], isBonusSet: true))
         }
         if planned?.ref.slot != running.ref.slot { pick = running.ref.slot }
+    }
+
+    /// Whether an exercise's plan can still change today.
+    public func isUntouched(_ slot: Slot, _ exercise: Exercise) -> Bool {
+        guard let line = self[slot] else { return false }
+        return !line.doneSets.contains { $0.set.exercise == exercise }
+            && !(running?.ref.slot == slot && line.exercise == exercise)
+    }
+
+    /// The planned exercise and its replacement change separately, each only if it hasn't been done.
+    private mutating func replan(_ plan: SlotPlan) {
+        guard var line = self[plan.slot] else { return }
+        func updated(_ old: Prescription?) -> Prescription? {
+            guard let old, isUntouched(plan.slot, old.exercise), let new = plan.prescription(for: old.exercise),
+                  new.sets == old.sets else { return old }
+            return new
+        }
+        let before = line.now
+        line.plan = SlotPlan(slot: plan.slot, prescription: updated(line.plan.prescription),
+                             replacement: updated(line.plan.replacement), change: line.plan.change, returns: line.plan.returns)
+        if let now = line.plan.prescription(for: line.exercise), now != before {
+            line.now = now
+            line.handWeight = nil
+        }
+        self[plan.slot] = line
     }
 
     /// One device ended a workout it thought was forgotten, while the other was still in use.
@@ -382,7 +421,8 @@ public struct WorkoutState: Equatable, Sendable {
         case .switched where line.exercise == report.exercise: replace(slot)
         case .stopped:
             self[slot]!.stopped = true
-            skip(line.unresolved.map { SetRef(slot, $0) }, .itHurts)
+            // Bonus sets of the same exercise too.
+            skip((1...(line.normalSets + line.bonusSets)).map { SetRef(slot, $0) }, .itHurts)
         default: break
         }
         guard report.place == .lowerBack else { return }
@@ -535,10 +575,11 @@ public struct WorkoutState: Equatable, Sendable {
 
     public var mainSetsAreDone: Bool { order.allSatisfy { $0.isBonus || isDone($0) } }
 
+    private var patience: TimeInterval { mainSetsAreDone ? Self.forgottenFinish : Self.abandoned }
+
     /// When the workout ends if nothing more happens. If it is still empty then, there is nothing to save.
     public var endsByItself: Date? {
-        guard finished == nil, !isDeleted else { return nil }
-        return (lastEnd ?? beginning.time) + (mainSetsAreDone ? Self.forgottenFinish : Self.abandoned)
+        finished == nil && !isDeleted ? max(lastActivity, lastEnd ?? lastActivity) + patience : nil
     }
 
     /// When a finished workout ended.

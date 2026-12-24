@@ -135,6 +135,12 @@ public struct TrainingLog: Equatable, Sendable {
         base.map { Coach(continuing: $0.coach, log: entries) } ?? Coach(settings: settings, log: entries)
     }
 
+    /// Just before a workout that is going on.
+    func checkpoint(program: String, logic: Int, before started: Stamp) -> Checkpoint {
+        Checkpoint(program: program, logic: logic, targets: Checkpoint.currentTargets,
+                   through: Stamp(started.date - 1), coach: context(before: started).coach(adding: []))
+    }
+
     /// Now, for a later change of program.
     func checkpoint(program: String, logic: Int, now: Stamp) -> Checkpoint {
         let latest = [now, workouts.last?.started, changes.map(\.at).max(), base?.through].compactMap { $0 }.max()!
@@ -172,7 +178,7 @@ public struct TrainingLog: Equatable, Sendable {
         guard var workout = self[id], let old = workout[slot] else { return }
         var new = old
         change(&new)
-        new.settleAnswers()
+        new.settleAnswers(before: old)
         guard new != old else { return }
         let touched = Set((old.sets + new.sets).map(\.exercise))
         if new.rulesUse == nil, touched.contains(where: { isSuperseded(workout, slot, $0) }) {
@@ -195,7 +201,13 @@ public struct TrainingLog: Equatable, Sendable {
 
 extension ExerciseRecord {
     /// After sets change, answers that no longer apply go away, and new differences get the usual answer.
-    mutating func settleAnswers() {
+    /// - Parameter old: before the sets changed.
+    mutating func settleAnswers(before old: ExerciseRecord) {
+        for (index, lighter) in lighterWeight.enumerated() {
+            // An answer that came from the sets follows them. One that was given stays.
+            func fromSets(_ record: ExerciseRecord) -> LighterWeight { record.lighterWeight(lighter.exercise, answered: nil) }
+            if fromSets(old).feltFine == .yes || fromSets(self).feltFine == .yes { lighterWeight[index] = fromSets(self) }
+        }
         let plannedWeights = [(planned.exercise, planned.weight)] + changedWeight.map { ($0.exercise, $0.recommended) }
         var result: [ChangedWeight] = []
         for (exercise, weight) in plannedWeights {

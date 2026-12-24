@@ -489,7 +489,7 @@ public struct Coach: Equatable, Codable, Sendable {
         // The most cautious answer wins if there are several.
         let answers = pains.map(\.painFree)
         let painFree = answers.compactMap { if case .weight(let weight) = $0 { weight } else { nil } }
-            .filter { lighter in usedWeight.map { lighter < $0 } ?? true }.min()
+            .filter { lighter in (pains.compactMap(\.hurtAt).min() ?? usedWeight).map { lighter < $0 } ?? true }.min()
 
         // While hip thrusts stand in after back pain, they are done only if pain-free.
         if !isOriginal {

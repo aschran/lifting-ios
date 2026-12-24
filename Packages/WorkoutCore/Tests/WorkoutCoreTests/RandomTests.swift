@@ -74,3 +74,55 @@ func tapAtRandom(_ seed: Int) throws {
     #expect(copy == file)
     #expect(gym.phone.nextLetter == file.workout.next)
 }
+
+/// Several workouts in a row, with the devices apart for hours and forgotten workouts ending by themselves.
+@MainActor @Suite struct LongDropouts {
+    @Test(arguments: 1..<13) func noSetIsEverLost(_ seed: Int) throws { try tapForDays(seed) }
+}
+
+@MainActor @Suite struct MoreLongDropouts {
+    @Test(arguments: 13..<25) func noSetIsEverLost(_ seed: Int) throws { try tapForDays(seed) }
+}
+
+@MainActor
+func tapForDays(_ seed: Int) throws {
+    var random = Seeded(UInt64(seed) &* 7919)
+    let gym = try Gym()
+    var logged: Set<String> = []
+    for _ in 0..<4 {
+        if gym.phone.session == nil { gym.phone.start() }
+        for _ in 0..<30 {
+            let hand: Gym.Hand = Int.random(in: 0..<3, using: &random) == 0 ? .phone : .watch
+            switch Int.random(in: 0..<12, using: &random) {
+            case 0..<7:
+                guard let state = gym.seen(hand), state.current != nil else { continue }
+                let ref = gym.lift(on: hand)
+                logged.insert("\(state.id) \(ref.slot) \(ref.number)")
+            case 7: gym.linked.toggle(); gym.sync()
+            case 8: gym.wait(Double.random(in: 600...9000, using: &random))
+            case 9: hand == .phone ? gym.phone.checkForForgottenWorkout() : gym.watch.checkForForgottenWorkout()
+            case 10: hand == .phone ? gym.restartPhone() : gym.restartWatch()
+            default:
+                if gym.seen(hand)?.phase == .ended, gym.seen(hand)?.isEmpty == false {
+                    hand == .phone ? gym.phone.finish() : gym.watch.finish()
+                }
+            }
+        }
+        gym.wait(3 * 3600)
+        gym.phone.checkForForgottenWorkout()
+        gym.days(1)
+    }
+    gym.linked = true
+    gym.sync()
+    gym.sync()
+    gym.wait(3 * 3600)
+    gym.phone.checkForForgottenWorkout()
+    gym.sync()
+    #expect(gym.phone.session == nil)
+    #expect(gym.watch.session == nil)
+    let saved = Set(gym.phone.log.workouts.flatMap { workout in
+        workout.exercises.flatMap { line in line.sets.filter(\.isDone).map { "\(workout.id) \(line.slot) \($0.number)" } }
+    })
+    #expect(logged.subtracting(saved).isEmpty)
+    #expect(saved.subtracting(logged).isEmpty)
+}

@@ -14,6 +14,9 @@ public struct Memory: Codable, Equatable, Sendable {
     public var problem: LogProblem?
     /// Set when the settings file has a mistake or is missing.
     public var settingsProblem: String?
+    /// Whether what the log already holds has been brought to this phone. Nothing is uploaded before that,
+    /// so that an earlier phone's files are never replaced.
+    var historyLoaded = false
     /// What was last uploaded, by path.
     var uploaded: [String: String] = [:]
     /// Workouts with questions nobody has answered, oldest first.
@@ -55,6 +58,9 @@ public final class PhoneModel {
     public private(set) var popUpFix: PopUpFix?
     @ObservationIgnored private var taps = TapGuard()
 
+    /// Called once for each workout that has just ended, and whether the Watch recorded it in Apple Health.
+    @ObservationIgnored public var workoutEnded: (WorkoutFile, Bool) -> Void = { _, _ in }
+
     /// Called after everything that changes a workout or the plan.
     @ObservationIgnored public var changed: () -> Void = {}
 
@@ -68,6 +74,8 @@ public final class PhoneModel {
     @ObservationIgnored private var digests: [String: String] = [:]
     @ObservationIgnored private var watchEvents: [UUID: Int] = [:]
     @ObservationIgnored private var lastJournal: UUID?
+    /// Workouts the Watch last said it is holding.
+    @ObservationIgnored private var watchHolds: Set<UUID> = []
     @ObservationIgnored private var coachCache: Coach?
     @ObservationIgnored private var planCache: (day: CalendarDay, letter: Letter, plan: WorkoutPlan)?
 
@@ -109,8 +117,8 @@ public final class PhoneModel {
         for id in store.journals().prefix(10) {
             let events = store.events(of: id)
             watchEvents[id] = events.count { $0.device == .watch }
-            guard let state = WorkoutState(events), !state.isDeleted else { continue }
             if lastJournal == nil { lastJournal = id }
+            guard let state = WorkoutState(events), !state.isDeleted else { continue }
             if state.finished == nil {
                 if session == nil, log[id] == nil {
                     session = Session(context: log.context(before: Stamp(state.beginning.time)), events: events)
@@ -330,7 +338,7 @@ public final class PhoneModel {
     /// Ends a forgotten workout. Call it now and then, and when the app opens.
     public func checkForForgottenWorkout() {
         guard let state = session?.state, let end = state.endsByItself, now() >= end else { return }
-        perform(state.isEmpty ? .deleted : .finished(at: state.lastEnd ?? state.beginning.time, byItself: true))
+        perform(.finished(at: state.lastEnd ?? state.beginning.time, byItself: true))
     }
 
     /// Moves a workout that has ended from its journal to its file.
@@ -344,20 +352,27 @@ public final class PhoneModel {
                 _ = add(Change(at: Stamp(answer.at), .nextWeight(answer.exercise, guess: answer.guess, real: real)))
             }
         } else {
-            let questions = session.questions(now: now())
-            save(state.file(app: app, now: now()))
-            guard log[state.id] != nil else { return }
-            let finisher = session.events.last { if case .finished = $0.action { true } else { false } }
-            let isLeftOver = finisher?.device == .watch || state.finishedByItself
-            let done = state.beginning.plan.letter
-            remember { memory in
-                memory.leftover.removeAll { log[$0]?.workout == done }
-                if isLeftOver && !questions.isEmpty { memory.leftover.append(state.id) }
-                memory.nextTime = state.id
-            }
+            guard keep(session, as: state.file(app: app, now: now())) else { return }
         }
         self.session = nil
         resetToday()
+    }
+
+    /// Saves a workout that has ended, and what is still to be asked or shown about it.
+    private func keep(_ session: Session, as file: WorkoutFile) -> Bool {
+        let state = session.state, isNew = log[file.id] == nil
+        save(file)
+        guard log[file.id] == file else { return false }
+        guard isNew else { return true }
+        let finisher = session.events.last { if case .finished = $0.action { true } else { false } }
+        let isLeftOver = (finisher?.device == .watch || state.finishedByItself) && !session.questions(now: now()).isEmpty
+        remember { memory in
+            memory.leftover.removeAll { log[$0]?.workout == file.workout }
+            if isLeftOver { memory.leftover.append(file.id) }
+            memory.nextTime = file.id
+        }
+        workoutEnded(file, state.isRecordedByWatch)
+        return true
     }
 
     public func closeNextTime() { remember { $0.nextTime = nil } }
@@ -366,7 +381,9 @@ public final class PhoneModel {
 
     public func message() -> SyncMessage {
         let id = session?.state.id ?? lastJournal
-        let events = session?.events ?? id.map(store.events) ?? []
+        var events = session?.events ?? id.map(store.events) ?? []
+        // How older ones ended, if the Watch missed that.
+        for held in watchHolds where held != id { events += store.events(of: held) }
         return SyncMessage(phone: .init(context: session?.context ?? RulesContext(), nextWorkout: letter.title, saved: watchEvents,
                                          madeAt: now()),
                            events: events)
@@ -374,10 +391,12 @@ public final class PhoneModel {
 
     public func receive(_ message: SyncMessage) {
         var isNew = false
+        watchHolds = Set(message.events.map(\.workout))
         for (id, events) in message.events.byWorkout {
             let old = session?.state.id == id ? session!.events : store.events(of: id)
             let known = Set(old.map(\.id))
             let new = events.filter { !known.contains($0.id) }
+            watchEvents[id] = old.count { $0.device == .watch }
             guard !new.isEmpty, trySaving({ try store.append(new) }) else { continue }
             isNew = true
             watchEvents[id] = (old + new).count { $0.device == .watch }
@@ -409,6 +428,14 @@ public final class PhoneModel {
             resetToday()
             return
         }
+        var new = new
+        if state.finished == nil {
+            // Another workout has started since, so this one is over. Say so, or the Watch would show it again.
+            let end = Event(workout: state.id, at: max(now(), ((old + new).map(\.at).max() ?? now()) + 0.001), device: .phone,
+                            .finished(at: state.lastEnd ?? state.beginning.time, byItself: false))
+            guard trySaving({ try store.append([end]) }) else { return }
+            new.append(end)
+        }
         var file = state.file(app: app, now: state.lastEnd ?? state.beginning.time)
         if let saved = log[state.id], let before = WorkoutState(old)?.file(app: saved.app, now: now()), saved != before {
             // It was corrected here since, so take only what is new.
@@ -419,13 +446,14 @@ public final class PhoneModel {
                     merged[record.slot]?.sets.append(set)
                     merged[record.slot]?.sets.sort { $0.number < $1.number }
                 }
-                merged[record.slot]?.settleAnswers()
+                if let old = saved[record.slot] { merged[record.slot]?.settleAnswers(before: old) }
             }
             merged.ended = max(saved.ended, file.ended)
             file = merged
         }
-        save(file)
-        resetToday()
+        if let ended = Session(context: log.context(before: file.started), events: old + new) { _ = keep(ended, as: file) }
+        updateSessionContext()
+        if session == nil { resetToday() }
     }
 
     // MARK: - Weights
@@ -446,10 +474,7 @@ public final class PhoneModel {
             if add(Change(at: Stamp(now()), .weight(slot, exercise, weight))) { refreshToday() }
             return true
         }
-        let line = state[slot]
-        let countsToday = line.map {
-            !$0.isStarted && $0.exercise == exercise && !$0.switched && state.running?.ref.slot != slot
-        } ?? false
+        let countsToday = state.isUntouched(slot, exercise) && state[slot]?.plan.prescription(for: exercise) != nil
         let start = Stamp(state.beginning.time)
         guard add(Change(at: countsToday ? Stamp(start.date - 1) : Stamp(max(now(), start.date + 1)),
                          .weight(slot, exercise, weight))) else { return false }
@@ -477,9 +502,12 @@ public final class PhoneModel {
         guard let session else { return }
         let coach = session.context.coach(adding: [])
         for slot in slots {
-            guard let line = session.state[slot], !line.isStarted, !line.switched else { continue }
+            guard let line = session.state[slot] else { continue }
             let new = coach.plan(for: slot, on: session.state.beginning.day)
-            if new != line.plan { perform(.replanned(new)) }
+            let isDifferent = [line.plan.prescription, line.plan.replacement].compactMap { $0 }.contains { old in
+                session.state.isUntouched(slot, old.exercise) && new.prescription(for: old.exercise).map { $0 != old } ?? false
+            }
+            if isDifferent { perform(.replanned(new)) }
         }
     }
 
@@ -585,8 +613,8 @@ public final class PhoneModel {
             remember {
                 $0.connection = connection
                 $0.problem = nil
+                $0.historyLoaded = false
             }
-            try await load(github, connection)
         } catch {
             remember { $0.problem = error as? LogProblem ?? .other("Something went wrong.") }
             return false
@@ -595,64 +623,89 @@ public final class PhoneModel {
         return true
     }
 
+    /// Brings starting weights and earlier workouts from the log. Everything is read before anything changes,
+    /// so a dropped connection leaves nothing half done, and the next upload tries again.
     private func load(_ github: GitHubLog, _ connection: GitHubLog.Connection) async throws {
-        if !memory.settingsLoaded {
-            if let data = try await github.read(GitHubLog.settingsPath, connection) {
-                do {
-                    let settings = try SettingsFile.read(data)
-                    guard trySaving({ try store.save(settings, as: "settings") }) else { return }
-                    if !log.workouts.isEmpty || session != nil {
-                        // Too late to start with them, so they count from here.
-                        var base = log.checkpoint(program: program, logic: logic, now: Stamp(session?.state.beginning.time.addingTimeInterval(-1) ?? now()))
-                        base.coach = base.coach.adopting(settings)
-                        try store.save(base, as: "rules-start")
-                        log.base = base
-                        digests[GitHubLog.basePath] = Self.digest(base)
-                    }
-                    log.settings = settings
-                    remember {
-                        $0.settingsLoaded = true
-                        $0.settingsProblem = nil
-                    }
-                } catch {
-                    remember { $0.settingsProblem = "The weights file has a mistake. \(error)" }
-                }
-            } else {
-                remember { $0.settingsProblem = "There's no weights file yet." }
+        // Until the first workout, the weights file may still change.
+        let needsSettings = !memory.settingsLoaded || log.workouts.isEmpty && session == nil
+        guard needsSettings || !memory.historyLoaded else { return }
+        let settingsData = needsSettings ? try await github.read(GitHubLog.settingsPath, connection) : nil
+        var files: [(path: String, data: Data, workout: WorkoutFile)] = []
+        var changesData: Data?, baseData: Data?
+        let needsHistory = !memory.historyLoaded
+        if needsHistory {
+            let known = Set(log.workouts.map(GitHubLog.path))
+            for path in try await github.list(GitHubLog.workoutsPath, connection) where path.hasSuffix(".json") && !known.contains(path) {
+                guard let data = try await github.read(path, connection) else { continue }
+                if let workout = try? JSONDecoder().decode(WorkoutFile.self, from: data) { files.append((path, data, workout)) }
             }
+            changesData = try await github.read(GitHubLog.changesPath, connection)
+            baseData = try await github.read(GitHubLog.basePath, connection)
         }
-        if log.workouts.isEmpty && session == nil { try await restore(github, connection) }
+
+        if needsHistory { guard restore(files, changesData, baseData) else { return } }
+        if needsSettings { adopt(settingsData, isLate: files.isEmpty && baseData == nil) }
         updateSessionContext()
         if session == nil { resetToday() }
         changed()
     }
 
-    /// On a new phone, brings back what an earlier one saved.
-    private func restore(_ github: GitHubLog, _ connection: GitHubLog.Connection) async throws {
-        var files: [(path: String, data: Data, workout: WorkoutFile)] = []
-        for path in try await github.list(GitHubLog.workoutsPath, connection) where path.hasSuffix(".json") {
-            guard let data = try await github.read(path, connection) else { continue }
-            if let workout = try? JSONDecoder().decode(WorkoutFile.self, from: data) { files.append((path, data, workout)) }
-        }
-        let changes = try await github.read(GitHubLog.changesPath, connection)
-        let base = try await github.read(GitHubLog.basePath, connection)
-        guard log.workouts.isEmpty, session == nil else { return }
-        for file in files { save(file.workout) }
-        if let base, let old = try? JSONDecoder().decode(Checkpoint.self, from: base),
-           trySaving({ try store.save(old, as: "rules-start") }) {
-            log.base = old
-            digests[GitHubLog.basePath] = Self.digest(old)
+    /// On a new phone, adds what an earlier one saved.
+    private func restore(_ files: [(path: String, data: Data, workout: WorkoutFile)], _ changes: Data?, _ base: Data?) -> Bool {
+        for file in files where log[file.workout.id] == nil {
+            save(file.workout)
+            guard log[file.workout.id] != nil else { return false }
         }
         if let changes, let old = try? JSONDecoder().decode([Change].self, from: changes) {
-            let all = old + log.changes.filter { change in !old.contains { $0.id == change.id } }
-            guard trySaving({ try store.save(all, as: "changes") }) else { return }
+            let mine = log.changes.filter { change in !old.contains { $0.id == change.id } }
+            let all = (old + mine).enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element)
+            guard trySaving({ try store.save(all, as: "changes") }) else { return false }
             log = TrainingLog(settings: log.settings, workouts: log.workouts, changes: all, base: log.base)
             digests[GitHubLog.changesPath] = Self.digest(all)
         }
+        if let base, let old = try? JSONDecoder().decode(Checkpoint.self, from: base) {
+            guard trySaving({ try store.save(old, as: "rules-start") }) else { return false }
+            log.base = old
+            digests[GitHubLog.basePath] = Self.digest(old)
+        }
         remember { memory in
+            memory.historyLoaded = true
             for file in files { memory.uploaded[file.path] = Self.digest(file.data) }
             if let base { memory.uploaded[GitHubLog.basePath] = Self.digest(base) }
             if let changes { memory.uploaded[GitHubLog.changesPath] = Self.digest(changes) }
+        }
+        return memory.historyLoaded
+    }
+
+    /// - Parameter isLate: the workouts so far were done without these settings.
+    private func adopt(_ data: Data?, isLate: Bool) {
+        guard let data else {
+            if !memory.settingsLoaded { remember { $0.settingsProblem = "There's no weights file yet." } }
+            return
+        }
+        do {
+            let settings = try SettingsFile.read(data)
+            if isLate && !memory.settingsLoaded && (!log.workouts.isEmpty || session != nil) {
+                var base = if let session {
+                    log.checkpoint(program: program, logic: logic, before: Stamp(session.state.beginning.time))
+                } else {
+                    log.checkpoint(program: program, logic: logic, now: Stamp(now()))
+                }
+                base.coach = base.coach.adopting(settings)
+                try store.save(base, as: "rules-start")
+                log.base = base
+                digests[GitHubLog.basePath] = Self.digest(base)
+            }
+            try store.save(settings, as: "settings")
+            log.settings = settings
+            remember {
+                $0.settingsLoaded = true
+                $0.settingsProblem = nil
+            }
+        } catch let mistake as SettingsFile.Mistake {
+            remember { $0.settingsProblem = "The weights file has a mistake. \(mistake)" }
+        } catch {
+            saveError = "The phone couldn't save your weights. Check that it has free space, then connect again."
         }
     }
 
@@ -671,6 +724,8 @@ public final class PhoneModel {
         defer { isUploading = false }
         let github = GitHubLog(key: key, http: http)
         do {
+            try await load(github, connection)
+            guard memory.historyLoaded else { return }
             // Again until nothing is waiting, because something may change meanwhile.
             while let next = nextUpload() {
                 try await github.write(next.data, to: next.path, message: next.message, connection)
