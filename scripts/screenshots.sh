@@ -5,14 +5,17 @@
 set -euo pipefail
 OUT=build/screenshots
 DERIVED=build/simulator
-mkdir -p "$OUT/phone" "$OUT/watch"
+mkdir -p "$OUT/phone" "$OUT/large" "$OUT/watch"
 
 PHONE_SCREENS="first1 first2 first3 first4 today today-lighter today-gentle today-back today-photos warmup ready lifting
   rest-start rest rest-over order picked machine pair finding questions all-done bonus nothing next-time
-  history history-detail tabs-rest tabs-over progress settings log log-disconnect popup
+  history history-detail tabs-rest tabs-over progress settings log log-disconnect popup popup-more
   sheet-weight sheet-set sheet-station sheet-wrong sheet-hurts sheet-busy sheet-skip sheet-why sheet-short sheet-end
-  sheet-delete sheet-days sheet-back sheet-earlier sheet-advice sheet-weights sheet-base sheet-next"
-WATCH_SCREENS="idle warmup ready lifting rest-start rest rest-over pair just-done fix machine finding bonus questions all-done finished"
+  sheet-delete sheet-days sheet-back sheet-earlier sheet-advice sheet-weights sheet-base sheet-next
+  long-ready long-lifting bodyweight-ready"
+LARGE_SCREENS="today rest lifting pair questions next-time sheet-set sheet-station sheet-busy"
+WATCH_SCREENS="idle warmup ready lifting rest-start rest rest-over pair just-done fix machine finding bonus questions all-done finished
+  long-ready long-rest bodyweight-ready bodyweight-rest bodyweight-lifting"
 
 # Newest simulator matching a name that this Xcode's SDK supports.
 pick() { # sdk, runtime platform, device name pattern
@@ -114,11 +117,17 @@ phone)
   boot "$phone" "$DERIVED/Build/Products/Debug-iphonesimulator/Lifting.app" com.schran.lifting
   # shellcheck disable=SC2086
   shoot "$phone" com.schran.lifting "$OUT/phone" "" $PHONE_SCREENS
+  limit 30 xcrun simctl ui "$phone" content_size extra-extra-extra-large
+  # shellcheck disable=SC2086
+  shoot "$phone" com.schran.lifting "$OUT/large" "" $LARGE_SCREENS
+  limit 30 xcrun simctl ui "$phone" content_size large
   ;;
 tests)
+  rm -rf /tmp/lifting-shots; mkdir -p /tmp/lifting-shots # simulated apps can write here
   xcodebuild test-without-building -project Lifting.xcodeproj -scheme Lifting -destination "id=$phone" \
     -derivedDataPath "$DERIVED" -parallel-testing-enabled NO -test-timeouts-enabled YES \
     -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 400 >"$OUT/tests.log" 2>&1 || failed=1
+  cp -R /tmp/lifting-shots "$OUT/tests"
   grep -E "error:|Test Case .*(passed|failed)|\*\* TEST" "$OUT/tests.log" || tail -30 "$OUT/tests.log"
   ;;
 watch)

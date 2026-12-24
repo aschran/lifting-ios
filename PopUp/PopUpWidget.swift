@@ -17,6 +17,13 @@ struct PopUpWidget: Widget {
                 .widgetURL(PopUpAttributes.link)
         } dynamicIsland: { context in
             DynamicIsland {
+                // Beside the camera, or the rest wouldn't fit in the 160 points the system allows.
+                DynamicIslandExpandedRegion(.leading) {
+                    PopUpHeading(popUp: context.state, isOver: context.isStale)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    PopUpTime(popUp: context.state, isOver: context.isStale)
+                }
                 DynamicIslandExpandedRegion(.bottom) {
                     PopUpExpanded(popUp: context.state, isOver: context.isStale)
                 }

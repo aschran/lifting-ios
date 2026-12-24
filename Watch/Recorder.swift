@@ -12,6 +12,8 @@ final class Recorder: NSObject {
     @ObservationIgnored private var session: HKWorkoutSession?
     @ObservationIgnored private var builder: HKLiveWorkoutBuilder?
     @ObservationIgnored private var isStarting = false
+    /// The session being finished has stopped.
+    @ObservationIgnored private var stopped = false
 
     private static let configuration: HKWorkoutConfiguration = {
         let configuration = HKWorkoutConfiguration()
@@ -62,21 +64,31 @@ final class Recorder: NSObject {
         builder?.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: Self.configuration)
     }
 
-    func finish(discard: Bool) {
+    /// - Parameter end: when the workout ended, which is earlier than now if it was forgotten.
+    func finish(discard: Bool, at end: Date?) {
         guard let session, let builder else { return }
         self.session = nil
         self.builder = nil
         heartRate = nil
         isRecording = false
-        let end = Date.now
-        session.end()
+        if discard {
+            session.end()
+            builder.discardWorkout()
+            return
+        }
+        // The session ends last, because it keeps the app awake with the wrist down until everything is saved.
+        stopped = false
+        session.stopActivity(with: .now)
         Task {
-            if discard {
-                builder.discardWorkout()
-            } else {
-                try? await builder.endCollection(at: end)
-                _ = try? await builder.finishWorkout()
+            for _ in 0..<50 where !stopped { try? await Task.sleep(for: .milliseconds(100)) }
+            let now = Date.now
+            do {
+                try await builder.endCollection(at: min(end ?? now, now))
+            } catch {
+                try? await builder.endCollection(at: now)
             }
+            _ = try? await builder.finishWorkout()
+            session.end()
         }
     }
 
@@ -84,9 +96,13 @@ final class Recorder: NSObject {
 }
 
 extension Recorder: HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDelegate {
-    nonisolated func workoutSession(_ session: HKWorkoutSession, didChangeTo to: HKWorkoutSessionState, from: HKWorkoutSessionState, date: Date) {}
+    nonisolated func workoutSession(_ session: HKWorkoutSession, didChangeTo to: HKWorkoutSessionState, from: HKWorkoutSessionState, date: Date) {
+        if to == .stopped || to == .ended { Task { @MainActor in self.stopped = true } }
+    }
     nonisolated func workoutSession(_ session: HKWorkoutSession, didFailWithError error: any Error) {
+        let failed = ObjectIdentifier(session)
         Task { @MainActor in
+            guard let current = self.session, ObjectIdentifier(current) == failed else { return }
             // Lets the next change try again.
             self.session = nil
             self.builder = nil

@@ -75,8 +75,56 @@ final class WorkoutUITests: XCTestCase {
         // Start lights up 15 seconds after the set.
         Thread.sleep(forTimeInterval: 16)
         XCTAssertEqual(note.value as? String, "Wider grip")
+        picture("keyboard-note")
+        XCTAssertTrue(app.buttons["Done"].firstMatch.exists, "No Done above the keyboard")
         tap(app, "Save")
         sees(app, "✎")
+    }
+
+    func testTypingAWeight() {
+        let app = launch("sheet-weight")
+        tap(app, "185 lb. Type a weight")
+        let field = app.textFields["Weight"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.typeText(XCUIKeyboardKey.delete.rawValue + "2.5")
+        picture("keyboard-weight")
+        XCTAssertTrue(app.buttons["Done"].firstMatch.exists, "No Done above the keyboard")
+        tap(app, "Done")
+        tap(app, "Use 182.5 for sets 1 to 4")
+        sees(app, "182.5 lb")
+    }
+
+    /// The real Dynamic Island, held open on the Home Screen.
+    func testTheTimerPopUp() {
+        let app = launch("island")
+        XCTAssertTrue(app.buttons["start-set"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 2)
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 3)
+        picture("island-closed")
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5)
+        Thread.sleep(forTimeInterval: 2)
+        picture("island-rest")
+        func tapHere(_ name: String, then shot: String) {
+            let button = home.buttons[name].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 10), "No \(name) in the pop-up")
+            button.tap()
+            Thread.sleep(forTimeInterval: 3)
+            picture(shot)
+        }
+        tapHere("Start early", then: "island-lifting")
+        tapHere("More reps", then: "island-more")
+        tapHere("2 reps in reserve, target", then: "island-saved")
+        tapHere("Fix last set", then: "island-fix")
+        tapHere("1 reps in reserve", then: "island-fixed")
+        app.activate()
+        sees(app, "8 reps · 1 RIR")
+    }
+
+    /// Saved with the other pictures of the screens.
+    private func picture(_ name: String) {
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/lifting-shots/\(name).png"))
     }
 
     func testDraggingToAPoorPlaceWarnsAndWorks() {

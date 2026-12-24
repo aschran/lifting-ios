@@ -95,7 +95,10 @@ final class AppHost {
             connectModel()
         }
         phone.checkForForgottenWorkout()
-        guard !isDemo else { return }
+        guard !isDemo else {
+            showDemoPopUp()
+            return
+        }
         link.send()
         popUp.update(phone.popUp, workout: workoutTitle, now: phone.now())
         notifier.schedulePhotos(phone.memory.isSetUp && phone.memory.photoReminder ? phone.memory.photosDue : nil)
@@ -109,11 +112,23 @@ final class AppHost {
         }
     }
 
+    /// The real pop-up with a made-up workout, for a test that holds it open.
+    private func showDemoPopUp() {
+        #if DEBUG
+        guard Demo.requested?.name == "island" else { return }
+        popUp.update(phone.popUp, workout: workoutTitle, now: phone.now())
+        if let rest = currentRest, rest.isLocked(at: phone.now()) { popUpAfterLock(rest.lockedUntil) }
+        #endif
+    }
+
     private var workoutTitle: String { phone.session?.state.beginning.plan.letter.title ?? "" }
 
     private func changed() {
         closeOutdatedSheet()
-        guard !isDemo else { return }
+        guard !isDemo else {
+            showDemoPopUp()
+            return
+        }
         link.send()
         popUp.update(phone.popUp, workout: workoutTitle, now: phone.now())
         updateNotifications()

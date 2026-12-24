@@ -73,7 +73,44 @@ struct PopUpLockScreen: View {
     }
 }
 
-/// Fits in 160 points.
+extension PopUp {
+    /// For 15 seconds after a set, while Start doesn't work yet.
+    fileprivate func isSaving(_ isOver: Bool) -> Bool { if case .resting(_, _, true) = mode { !isOver } else { false } }
+}
+
+/// Left of the camera: the exercise and the set, on two lines.
+struct PopUpHeading: View {
+    let popUp: PopUp
+    let isOver: Bool
+
+    var body: some View {
+        let text = popUp.isSaving(isOver) ? (popUp.saved.isEmpty ? "Set skipped" : "Set saved")
+            : popUp.title.replacing(", ", with: "\n")
+        Text(text).font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+            .lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityLabel(popUp.isSaving(isOver) ? text : popUp.title)
+    }
+}
+
+/// Right of the camera.
+struct PopUpTime: View {
+    let popUp: PopUp
+    let isOver: Bool
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if case .resting = popUp.mode { Text(isOver ? "Over" : "Rest") }
+            if popUp.mode != .ready && popUp.mode != .done {
+                PopUpClock(popUp: popUp, isOver: isOver).frame(width: 52, alignment: .trailing)
+            }
+        }
+        .font(.system(size: 15)).foregroundStyle(.white).lineLimit(1).minimumScaleFactor(0.7)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+}
+
+/// Everything below the camera, at most 98 points high.
 struct PopUpExpanded: View {
     let popUp: PopUp
     let isOver: Bool
@@ -81,8 +118,7 @@ struct PopUpExpanded: View {
     var body: some View {
         VStack(spacing: 8) {
             switch popUp.mode {
-            case .resting(_, _, let isLocked) where isLocked && !isOver:
-                top(popUp.saved.isEmpty ? "Set skipped" : "Set saved", prefix: "Rest")
+            case .resting where popUp.isSaving(isOver):
                 line(popUp.saved.isEmpty ? " " : "✓ \(popUp.saved)").foregroundStyle(PopUpPaint.second)
                 row {
                     if popUp.saved.isEmpty { Color.clear } else { PopUpPad("Fix last set", FixLastSetIntent()) }
@@ -90,7 +126,6 @@ struct PopUpExpanded: View {
                     PopUpPad("Start early", StartSetIntent()).opacity(0.4)
                 }
             case .resting:
-                top(popUp.title, prefix: isOver ? "Over" : "Rest")
                 target
                 row {
                     if isOver { PopUpPad("Already did it", AlreadyDidIntent()) } else { Color.clear }
@@ -98,18 +133,13 @@ struct PopUpExpanded: View {
                     PopUpPad(isOver ? "Start set" : "Start early", StartSetIntent(), isGo: isOver)
                 }
             case .ready:
-                top(popUp.title, prefix: "")
                 target
                 row { PopUpPad("Already did it", AlreadyDidIntent()) } right: { PopUpPad("Start set", StartSetIntent(), isGo: true) }
-            case .lifting: entry
-            case .fixing: entry
-            case .done:
-                top(popUp.title, prefix: "")
-                line(popUp.target)
+            case .lifting, .fixing: entry
+            case .done: line(popUp.target)
             }
         }
         .foregroundStyle(.white)
-        .frame(maxHeight: .infinity, alignment: .top)
     }
 
     private var target: some View {
@@ -118,17 +148,6 @@ struct PopUpExpanded: View {
 
     private func line(_ text: String) -> some View {
         Text(text).font(.system(size: 20)).frame(maxWidth: .infinity, alignment: .leading).lineLimit(1).minimumScaleFactor(0.7)
-    }
-
-    private func top(_ title: String, prefix: String) -> some View {
-        HStack(spacing: 5) {
-            Text(title).fontWeight(.bold).lineLimit(1).minimumScaleFactor(0.7)
-            Spacer()
-            Text(prefix)
-            if popUp.mode != .ready && popUp.mode != .done {
-                PopUpClock(popUp: popUp, isOver: isOver).frame(width: 58, alignment: .trailing)
-            }
-        }
     }
 
     private func row(@ViewBuilder left: () -> some View, @ViewBuilder right: () -> some View) -> some View {
@@ -144,7 +163,6 @@ struct PopUpExpanded: View {
 
     private var entry: some View {
         VStack(spacing: 8) {
-            top(popUp.title, prefix: "")
             HStack {
                 Text("Reps").foregroundStyle(PopUpPaint.second)
                 Spacer()

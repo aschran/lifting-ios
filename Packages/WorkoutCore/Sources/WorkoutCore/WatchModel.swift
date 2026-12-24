@@ -14,6 +14,8 @@ public final class WatchModel {
     /// True after finishing, until another workout starts or the day ends.
     public var justFinished: Bool { finishedOn == Stamp(now()).day }
     private var finishedOn: CalendarDay?
+    /// When the last workout ended. A forgotten one ended with its last set.
+    @ObservationIgnored public private(set) var lastFinish: Date?
     public var saveError = false
 
     /// The reps shown while logging, changed with the crown.
@@ -52,6 +54,7 @@ public final class WatchModel {
             finishedOn = nil
         } else if let was, let state = journals[was].flatMap(WorkoutState.init) {
             finishedOn = state.isDeleted ? nil : Stamp(now()).day
+            lastFinish = state.ended
         }
     }
 

@@ -159,6 +159,8 @@ private struct LiftingScreen: View {
 private struct RepsDial: View {
     @Binding var reps: Int
     var target: String?
+    /// Where the crown is between two numbers, so that a slow turn adds up.
+    @State private var crown = 0.0
     @FocusState private var hasCrown: Bool
 
     var body: some View {
@@ -168,8 +170,12 @@ private struct RepsDial: View {
             .focusable()
             .focused($hasCrown)
             .digitalCrownRotation(
-                Binding(get: { Double(reps) }, set: { reps = max(0, Int($0.rounded())) }),
-                from: 0, through: 60, by: 1, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
+                $crown, from: 0, through: 60, by: 1, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
+            .onChange(of: crown) {
+                let turned = max(0, Int(crown.rounded()))
+                if turned != reps { reps = turned }
+            }
+            .onChange(of: reps, initial: true) { if Int(crown.rounded()) != reps { crown = Double(reps) } }
             .onAppear { hasCrown = true }
             .accessibilityLabel("\(reps) reps")
             .accessibilityAdjustableAction { reps = max(0, reps + ($0 == .increment ? 1 : -1)) }
@@ -260,6 +266,8 @@ private struct FixScreen: View {
 private struct MachineScreen: View {
     @Environment(WatchHost.self) private var host
     let question: MachineQuestion
+    /// Steps of 5 above the first guess.
+    @State private var crown = 0.0
     @FocusState private var hasCrown: Bool
 
     var body: some View {
@@ -270,8 +278,15 @@ private struct MachineScreen: View {
             .focusable()
             .focused($hasCrown)
             .digitalCrownRotation(
-                Binding(get: { (weight - question.guess) / 5 }, set: { host.nextWeight = question.guess + max(0, $0.rounded()) * 5 }),
-                from: 0, through: 100, by: 1, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
+                $crown, from: 0, through: 100, by: 1, sensitivity: .low, isContinuous: false, isHapticFeedbackEnabled: true)
+            .onChange(of: crown) {
+                let turned = question.guess + max(0, crown.rounded()) * 5
+                if turned != weight { host.nextWeight = turned }
+            }
+            .onChange(of: weight, initial: true) {
+                let steps = (weight - question.guess) / 5
+                if crown.rounded() != steps { crown = steps }
+            }
             .onAppear { hasCrown = true }
             .accessibilityAdjustableAction { host.nextWeight = max(question.guess, weight + ($0 == .increment ? 5 : -5)) }
         WatchButton(title: "Save \(Exercise.number(weight))", place: .upper, isGo: true) { host.move { host.answer(question, weight) } }

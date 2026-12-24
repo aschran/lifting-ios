@@ -177,6 +177,30 @@ final class Demo {
             gym.lift(8)
             gym.lift(7)
             gym.wait(155)
+        case "island":
+            // The last set ended 20 seconds ago by the real clock.
+            gym.past()
+            phone.choose(.b)
+            gym.go(daysAgo: 246 / 86400)
+            phone.start()
+            gym.lift(8)
+            gym.lift(7)
+            gym.go(daysAgo: 0)
+        case "long-ready", "long-lifting", "long-rest":
+            b()
+            phone.perform(.replaced(.benchB))
+            if name != "long-ready" { gym.lift(8) }
+            if name == "long-lifting" { gym.start() } else { gym.wait(20) }
+        case "bodyweight-ready", "bodyweight-rest", "bodyweight-lifting":
+            gym.past()
+            phone.choose(.c)
+            phone.start()
+            gym.lift(until: .hipExtension)
+            if name == "bodyweight-lifting" { gym.start() }
+            if name == "bodyweight-rest" {
+                gym.lift()
+                gym.wait(20)
+            }
         case "picked":
             b()
             gym.lift()

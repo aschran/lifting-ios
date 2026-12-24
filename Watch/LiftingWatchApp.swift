@@ -110,7 +110,7 @@ final class WatchHost {
             recorder.start(at: state.beginning.time)
             noteRecording()
         } else if Date.now > expectingUntil || model.justFinished {
-            recorder.finish(discard: !model.justFinished)
+            recorder.finish(discard: !model.justFinished, at: model.lastFinish)
         }
         scheduleBuzzes()
     }

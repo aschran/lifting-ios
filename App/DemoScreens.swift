@@ -2,8 +2,11 @@
 import SwiftUI
 import WorkoutCore
 
-/// Every state of the pop-up at its real size, because screenshots can't hold the Dynamic Island open.
+/// Every state of the pop-up at its real size. A test also holds the real one open.
 struct PopUpGallery: View {
+    /// The ones that don't fit on the first picture.
+    let isSecond: Bool
+
     var body: some View {
         let now = Date.now, end = now.addingTimeInterval(108), start = now.addingTimeInterval(-42)
         func popUp(_ mode: PopUp.Mode, _ title: String = "Bench 185, set 3") -> PopUp {
@@ -12,15 +15,30 @@ struct PopUpGallery: View {
         let all: [(PopUp, Bool)] = [
             (popUp(.resting(start: start, end: end, isLocked: true)), false), (popUp(.resting(start: start, end: end, isLocked: false)), false),
             (popUp(.resting(start: start, end: now.addingTimeInterval(-5), isLocked: false)), true), (popUp(.lifting(start: start)), false),
-            (popUp(.fixing(restEnd: end), "Fix last set"), false),
+            (popUp(.fixing(restEnd: end), "Fix last set"), false), (popUp(.ready, "Chest press 155, set 1"), false),
+            (PopUp(mode: .done, title: "All done", target: "Tap to finish", saved: "", reps: 0, repsLeft: 0), false),
         ]
+        let shown = isSecond ? all.suffix(3) : all.prefix(4)
         return ScrollView {
             VStack(spacing: 10) {
-                ForEach(all.indices, id: \.self) { index in
-                    PopUpExpanded(popUp: all[index].0, isOver: all[index].1).padding(14)
-                        .frame(width: 371, height: 160).background(PopUpPaint.back, in: .rect(cornerRadius: 40))
+                ForEach(shown.indices, id: \.self) { index in
+                    VStack(spacing: 4) {
+                        HStack(spacing: 0) {
+                            PopUpHeading(popUp: all[index].0, isOver: all[index].1)
+                            Capsule().fill(.gray.opacity(0.3)).frame(width: 126, height: 37)
+                            PopUpTime(popUp: all[index].0, isOver: all[index].1)
+                        }
+                        PopUpExpanded(popUp: all[index].0, isOver: all[index].1)
+                    }
+                    .padding(.horizontal, 16)
+                    .frame(width: 371, height: 160, alignment: .top).background(PopUpPaint.back, in: .rect(cornerRadius: 40)).clipped()
                 }
-                PopUpLockScreen(popUp: all[1].0, isOver: false).background(PopUpPaint.back, in: .rect(cornerRadius: 24)).padding(.horizontal, 12)
+                if isSecond {
+                    ForEach([1, 2, 3, 5, 6], id: \.self) { index in
+                        PopUpLockScreen(popUp: all[index].0, isOver: all[index].1)
+                            .background(PopUpPaint.back, in: .rect(cornerRadius: 24)).padding(.horizontal, 12)
+                    }
+                }
             }
         }
         .environment(\.colorScheme, .dark)

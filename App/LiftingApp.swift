@@ -10,7 +10,11 @@ struct LiftingApp: App {
         WindowGroup {
             Group {
                 #if DEBUG
-                if Demo.requested?.name == "popup" { PopUpGallery() } else { RootView() }
+                if let name = Demo.requested?.name, name.hasPrefix("popup") {
+                    PopUpGallery(isSecond: name == "popup-more")
+                } else {
+                    RootView()
+                }
                 #else
                 RootView()
                 #endif

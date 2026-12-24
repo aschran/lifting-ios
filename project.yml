@@ -68,7 +68,8 @@ targets:
     info:
       path: Config/Generated/Watch-Info.plist
       properties:
-        WKBackgroundModes: [workout-processing]
+        # Apple asks for audio too, or buzzes may not work with the wrist down.
+        WKBackgroundModes: [workout-processing, audio]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.schran.lifting.watchkitapp
