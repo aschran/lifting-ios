@@ -189,4 +189,13 @@ import Testing
         #expect(await other.connect(g.github.goodKey))
         #expect(other.letter == .b)
     }
+
+    // The Watch app first opens while a set is being done.
+    @Test func aWatchThatHearsOfASetInProgressKnowsItsReps() throws {
+        let g = try Gym(); g.linked = false; g.skipTo(.b); g.phone.start()
+        g.act(.phone, .started(SetRef(.benchB, 1), at: g.time))
+        let watch = WatchModel(store: try FileStore(g.folder.appending(path: "new watch")), now: { MainActor.assumeIsolated { g.time } })
+        watch.receive(g.phone.message())
+        #expect(watch.draftReps == 8)
+    }
 }

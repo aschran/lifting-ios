@@ -502,6 +502,7 @@ public final class PhoneModel {
             if log[state.id] != nil { removeFile(state.id) }
             session = Session(context: log.context(before: Stamp(state.beginning.time)), events: old + new)
             lastJournal = state.id
+            if let running = state.running { draftReps = state[running.ref.slot]?.usualReps ?? 0 }
             remember { $0.nextTime = nil }
             resetToday()
             return

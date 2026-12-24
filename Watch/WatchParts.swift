@@ -96,20 +96,32 @@ struct WatchButton: View {
     }
 }
 
-/// Around the edge, starting at the top and emptying as the rest runs out.
+/// Around the edge, starting at the top and emptying as the rest runs out. It leaves a gap for the time of day,
+/// which watchOS always shows in the corner.
 struct Ring: View {
     /// From 0 to 1.
     let full: Double
     let color: Color
+    /// Where the gap is, as shares of the way around.
+    private static let gap = (from: 0.095, to: 0.145)
 
     var body: some View {
         ZStack {
-            Edge().stroke(Paint.button, lineWidth: 8)
-            Edge().trim(from: 0, to: full).stroke(color, style: StrokeStyle(lineWidth: 8, lineCap: .round))
+            part(1, Paint.button)
+            part(full, color)
         }
         .frame(width: 208, height: 248)
         .accessibilityHidden(true)
     }
+
+    private func part(_ full: Double, _ color: Color) -> some View {
+        ZStack {
+            Edge().trim(from: 0, to: min(full, Self.gap.from)).stroke(color, style: Self.line)
+            if full > Self.gap.to { Edge().trim(from: Self.gap.to, to: full).stroke(color, style: Self.line) }
+        }
+    }
+
+    private static let line = StrokeStyle(lineWidth: 8, lineCap: .round)
 
     private struct Edge: Shape {
         func path(in rect: CGRect) -> Path {
@@ -133,14 +145,14 @@ struct HeartRate: View {
             Text("\(Text("♥").foregroundStyle(.red)) \(rate)").foregroundStyle(Paint.second)
                 .font(.system(size: 15, weight: .semibold)).monospacedDigit()
                 .accessibilityLabel("Heart rate \(rate)")
-                .at(left: 28, 35)
+                .at(left: 28, 31)
         }
     }
 }
 
 struct Corner: View {
     let text: String
-    var body: some View { Words(text, text.count > 10 ? 13 : 15, Paint.second).at(left: 28, 35, width: 92) }
+    var body: some View { Words(text, text.count > 10 ? 13 : 15, Paint.second).at(left: 28, 31, width: 92) }
 }
 
 /// RIR in two rows of large buttons.

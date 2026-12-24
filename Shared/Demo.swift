@@ -191,7 +191,8 @@ final class Demo {
             gym.wait(20)
         case "pair":
             b()
-            gym.lift(until: .triceps)
+            gym.lift(until: .row)
+            for _ in 1...3 { gym.lift(10) }
             gym.lift(13)
             gym.wait(25)
         case "progress":
@@ -208,7 +209,8 @@ final class Demo {
             gym.past()
             phone.choose(.d)
             phone.start()
-            gym.finishSets()
+            gym.lift(until: .lateralRaise)
+            for _ in 1...3 { gym.lift(10) }
             gym.wait(40)
         case "questions", "sheet-delete":
             b()

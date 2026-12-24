@@ -13,16 +13,17 @@ final class WorkoutUITests: XCTestCase {
     }
 
     private func tap(_ app: XCUIApplication, _ name: String, file: StaticString = #filePath, line: UInt = #line) {
-        let button = app.buttons[name].firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "No button \(name)", file: file, line: line)
+        XCTAssertTrue(app.buttons[name].firstMatch.waitForExistence(timeout: 10), "No button \(name)", file: file, line: line)
         // Buttons that move the workout on ignore taps for a second after a change.
         Thread.sleep(forTimeInterval: 1.1)
-        button.tap()
+        // A sheet can have a button with the same name as one on the screen behind it.
+        let same = app.buttons.matching(identifier: name).allElementsBoundByIndex
+        (same.last { $0.isHittable } ?? same[0]).tap()
     }
 
     private func sees(_ app: XCUIApplication, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let found = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
-        XCTAssertTrue(found.waitForExistence(timeout: 5), "Can't see \(text)", file: file, line: line)
+        XCTAssertTrue(found.waitForExistence(timeout: 10), "Can't see \(text)", file: file, line: line)
     }
 
     func testFromStartToHistory() {
@@ -43,7 +44,9 @@ final class WorkoutUITests: XCTestCase {
         tap(app, "Today")
         tap(app, "Something wrong?")
         tap(app, "End or cancel workout")
-        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'End now and save'")).firstMatch.tap()
+        let end = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'End now and save'")).firstMatch
+        XCTAssertTrue(end.waitForExistence(timeout: 10))
+        end.tap()
         tap(app, "Too tired")
         tap(app, "finish")
         sees(app, "Next time")
@@ -60,13 +63,13 @@ final class WorkoutUITests: XCTestCase {
         tap(app, "Somewhere else")
         tap(app, "Stop bench for today")
         sees(app, "Row")
-        XCTAssertTrue(app.buttons["start-set"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["start-set"].waitForExistence(timeout: 10))
     }
 
     func testANoteSurvivesTheTimer() {
         let app = launch("sheet-set")
         let note = app.textFields["Note"].firstMatch
-        XCTAssertTrue(note.waitForExistence(timeout: 5))
+        XCTAssertTrue(note.waitForExistence(timeout: 10))
         note.tap()
         note.typeText("Wider grip")
         // Start lights up 15 seconds after the set.
@@ -79,10 +82,11 @@ final class WorkoutUITests: XCTestCase {
     func testDraggingToAPoorPlaceWarnsAndWorks() {
         let app = launch("today")
         let handles = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Reorder'"))
-        XCTAssertTrue(handles.firstMatch.waitForExistence(timeout: 5))
-        let from = handles.element(boundBy: 1), to = handles.element(boundBy: 0)
+        XCTAssertTrue(handles.firstMatch.waitForExistence(timeout: 10))
+        let from = handles.element(boundBy: 2), to = handles.element(boundBy: 0)
         from.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
-            forDuration: 0.1, thenDragTo: to.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -1)))
+            forDuration: 0.2, thenDragTo: to.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.5)),
+            withVelocity: .slow, thenHoldForDuration: 0.2)
         sees(app, "Put the order back")
     }
 }

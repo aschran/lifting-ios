@@ -75,6 +75,8 @@ public final class WatchModel {
         guard let state = session?.state else { return }
         guard let before, before.id == state.id else {
             taps.changed(now: now())
+            // The Watch heard of this workout in the middle of a set.
+            if let running = state.running { draftReps = state[running.ref.slot]?.usualReps ?? 0 }
             return
         }
         taps.note(before, state, now: now())
