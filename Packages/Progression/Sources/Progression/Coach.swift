@@ -113,6 +113,10 @@ public struct Coach: Sendable {
         return "Go lighter or shorten the range. If it still hurts, \(then)."
     }
 
+    /// The weight an exercise stands at, even while something else is done instead or time off makes today
+    /// lighter. `nil` until found.
+    public func savedWeight(_ slot: Slot, _ exercise: Exercise) -> Double? { tracks[Key(slot, exercise)]?.weight }
+
     /// The next weight up from `weight`, as far as is known, and whether that is a big step.
     public func stepUp(from weight: Double, in exercise: Exercise) -> (weight: Double, isBig: Bool)? {
         let weights = weights(exercise)

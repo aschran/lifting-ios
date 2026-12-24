@@ -1,0 +1,197 @@
+import ActivityKit
+import Foundation
+import Network
+import SwiftUI
+import UIKit
+import WorkoutCore
+
+enum Tab: String, CaseIterable, Identifiable {
+    case today = "Today", history = "History", progress = "Progress", settings = "Settings"
+    var id: Self { self }
+}
+
+/// Connects the phone's model to the screens, the Watch, the pop-up, Apple Health and the internet.
+@MainActor @Observable
+final class AppHost {
+    static let shared = AppHost()
+
+    let phone: PhoneModel
+    var tab = Tab.today {
+        didSet { if tab != oldValue { sheet = nil } }
+    }
+    var sheet: Sheet?
+    var historyDetail: UUID?
+    /// A short message at the top that goes away by itself.
+    private(set) var toast: String?
+
+    @ObservationIgnored private var link: Link!
+    @ObservationIgnored private let popUp = PopUpController()
+    @ObservationIgnored let health = PhoneHealth()
+    @ObservationIgnored private let notifier = Notifier()
+    @ObservationIgnored private let network = NWPathMonitor()
+    @ObservationIgnored private var toastTask: Task<Void, Never>?
+    @ObservationIgnored private var timer: Task<Void, Never>?
+    @ObservationIgnored private var shownExercise: SetRef?
+    @ObservationIgnored private var finishedCount = 0
+    /// Screens with made-up data, for screenshots and tests.
+    @ObservationIgnored let isDemo: Bool
+
+    private init() {
+        #if DEBUG
+        if let demo = Demo.requested {
+            isDemo = true
+            phone = demo.model
+            demo.prepare(phone)
+            tab = demo.tab
+            return
+        }
+        #endif
+        isDemo = false
+        let folder = URL.applicationSupportDirectory.appending(path: "Lifting")
+        // Without a folder nothing can be saved, so there is nothing sensible to show.
+        let store = try! FileStore(folder)
+        phone = PhoneModel(store: store, keys: Keychain(), app: BuildInfo.label)
+    }
+
+    func open() {
+        PopUpActions.perform = { [unowned self] in act($0) }
+        phone.changed = { [unowned self] in changed() }
+        finishedCount = phone.log.workouts.count
+        #if DEBUG
+        if isDemo {
+            Demo.requested?.show(self)
+            return
+        }
+        #endif
+        link = Link(outgoing: { [unowned self] in phone.message() }, incoming: { [unowned self] in
+            // Enough time to save, answer and update the pop-up when woken in the background.
+            keepAwake(for: 1)
+            phone.receive($0)
+        })
+        link.reachabilityChanged = { [unowned self] in updateNotifications() }
+        link.open()
+        network.pathUpdateHandler = { path in
+            guard path.status == .satisfied else { return }
+            Task { @MainActor in await AppHost.shared.phone.upload() }
+        }
+        network.start(queue: .main)
+        popUp.update(phone.popUp, workout: workoutTitle, now: phone.now())
+    }
+
+    func becameActive() {
+        phone.checkForForgottenWorkout()
+        guard !isDemo else { return }
+        link.send()
+        popUp.update(phone.popUp, workout: workoutTitle, now: phone.now())
+        notifier.schedulePhotos(phone.memory.isSetUp && phone.memory.photoReminder ? phone.memory.photosDue : nil)
+        Task { await phone.upload() }
+        timer?.cancel()
+        timer = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                phone.checkForForgottenWorkout()
+            }
+        }
+    }
+
+    private var workoutTitle: String { phone.session?.state.beginning.plan.letter.title ?? "" }
+
+    private func changed() {
+        closeOutdatedSheet()
+        guard !isDemo else { return }
+        link.send()
+        popUp.update(phone.popUp, workout: workoutTitle, now: phone.now())
+        updateNotifications()
+        // Covers the change after 15 seconds and the upload, when the app is in the background.
+        if let rest = currentRest, rest.lockedUntil > phone.now() { popUpAfterLock(rest.lockedUntil) }
+        if phone.log.workouts.count > finishedCount, let last = phone.log.workouts.last {
+            finishedCount = phone.log.workouts.count
+            if !(lastSession?.isRecordedByWatch ?? false) { health.save(last) }
+        }
+        lastSession = phone.session?.state ?? lastSession
+        if phone.session == nil && phone.waiting > 0 {
+            keepAwake(for: 25)
+            Task { await phone.upload() }
+        }
+    }
+
+    @ObservationIgnored private var lastSession: WorkoutState?
+
+    private var currentRest: WorkoutState.Rest? {
+        if case .rest(let rest) = phone.session?.state.phase { rest } else { nil }
+    }
+
+    // MARK: Pop-up
+
+    private func act(_ action: PopUpAction) {
+        guard phone.allowsTap() || { if case .changeReps = action { true } else { false } }() else { return }
+        switch action {
+        case .start: phone.startSet(timed: true)
+        case .alreadyDid: phone.startSet(timed: false)
+        case .fix: phone.startFixInPopUp()
+        case .changeReps(let step): phone.changePopUpReps(by: step)
+        case .repsLeft(let left):
+            if phone.popUpFix != nil { phone.fixInPopUp(repsLeft: left) } else { phone.log(repsLeft: left) }
+        }
+    }
+
+    @ObservationIgnored private var lockTask: Task<Void, Never>?
+
+    /// Lights up Start after 15 seconds.
+    private func popUpAfterLock(_ date: Date) {
+        lockTask?.cancel()
+        let wait = date.timeIntervalSince(phone.now()) + 0.05
+        keepAwake(for: wait + 1)
+        lockTask = Task {
+            try? await Task.sleep(for: .seconds(wait))
+            if !Task.isCancelled { popUp.update(phone.popUp, workout: workoutTitle, now: phone.now()) }
+        }
+    }
+
+    /// Asks the system for a little time in the background. It allows about 30 seconds.
+    private func keepAwake(for seconds: TimeInterval) {
+        let app = UIApplication.shared
+        var id = UIBackgroundTaskIdentifier.invalid
+        id = app.beginBackgroundTask { app.endBackgroundTask(id) }
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            app.endBackgroundTask(id)
+        }
+    }
+
+    private func updateNotifications() {
+        // The Watch buzzes, so the phone only speaks up without it.
+        notifier.scheduleRest(link.isReachable ? nil : currentRest, title: phone.popUp?.title ?? "", now: phone.now())
+    }
+
+    // MARK: Screens
+
+    /// A sheet about the exercise that was on screen makes no sense for the next one. Notes stay open.
+    private func closeOutdatedSheet() {
+        let current = phone.session?.state.current?.ref
+        defer { shownExercise = current }
+        guard let sheet else { return }
+        if phone.session == nil && sheet.needsWorkout { self.sheet = nil }
+        if sheet.isAboutCurrentExercise && current?.slot != shownExercise?.slot { self.sheet = nil }
+    }
+
+    func say(_ text: String) {
+        toast = text
+        toastTask?.cancel()
+        toastTask = Task {
+            try? await Task.sleep(for: .seconds(3))
+            if !Task.isCancelled { toast = nil }
+        }
+    }
+
+    /// For buttons that move the workout on.
+    func move(_ action: () -> Void) {
+        if phone.allowsTap() { action() }
+    }
+
+    /// To the workout, from another tab or the pop-up.
+    func showWorkout() {
+        tab = .today
+        historyDetail = nil
+    }
+}

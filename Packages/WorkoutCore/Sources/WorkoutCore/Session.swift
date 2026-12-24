@@ -31,7 +31,7 @@ public enum EndQuestion: Equatable, Sendable, Identifiable {
 }
 
 /// The question asked right after a machine exercise.
-public struct MachineQuestion: Equatable, Sendable {
+public struct MachineQuestion: Hashable, Sendable {
     public let slot: Slot
     public let exercise: Exercise
     public let above: Double
@@ -41,7 +41,7 @@ public struct MachineQuestion: Equatable, Sendable {
 }
 
 /// What an exercise should be next time.
-public struct NextTime: Equatable, Sendable, Identifiable {
+public struct NextTime: Hashable, Sendable, Identifiable {
     public let slot: Slot
     public let exercise: Exercise
     /// `nil` while paused, or when the weight has to be found.

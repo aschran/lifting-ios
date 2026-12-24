@@ -67,9 +67,9 @@ final class Gym {
         defer { isSending = false }
         for _ in 1...2 {
             let toWatch = phone.message()
-            if toWatch != sent.toWatch || watch.message().events.isEmpty { watch.receive(copy(toWatch)) }
+            if !toWatch.saysTheSame(as: sent.toWatch) || watch.message().events.isEmpty { watch.receive(copy(toWatch)) }
             let toPhone = watch.message()
-            if toPhone != sent.toPhone { phone.receive(copy(toPhone)) }
+            if !toPhone.saysTheSame(as: sent.toPhone) { phone.receive(copy(toPhone)) }
             sent = (toWatch, toPhone)
         }
     }

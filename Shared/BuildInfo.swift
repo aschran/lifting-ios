@@ -8,3 +8,8 @@ enum BuildInfo {
         Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "?"
     }
 }
+
+extension BuildInfo {
+    /// Saved with every workout: "1.0.0 (5.1)"
+    static var label: String { "\(version) (\(build))" }
+}

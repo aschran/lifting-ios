@@ -22,6 +22,7 @@ public final class WatchModel {
     /// Workouts the phone may not know everything about yet.
     @ObservationIgnored private var journals: [UUID: [Event]] = [:]
     @ObservationIgnored private var context: RulesContext
+    @ObservationIgnored private var heardAt = Date.distantPast
 
     public init(store: FileStore, now: @escaping () -> Date = Date.init) {
         self.store = store
@@ -29,6 +30,7 @@ public final class WatchModel {
         let saved = store.load(SyncMessage.FromPhone.self, from: "phone")
         context = saved?.context ?? RulesContext()
         nextWorkout = saved?.nextWorkout
+        heardAt = saved?.madeAt ?? .distantPast
         for id in store.journals() { journals[id] = store.events(of: id) }
         choose()
         if let state = session?.state, let running = state.running { draftReps = state[running.ref.slot]?.usualReps ?? 0 }
@@ -114,14 +116,16 @@ public final class WatchModel {
             }
             journals[id, default: []] += new
         }
-        if let phone = message.phone {
+        let phone = message.phone.flatMap { $0.madeAt >= heardAt ? $0 : nil }
+        if let phone {
+            heardAt = phone.madeAt
             context = phone.context
             nextWorkout = phone.nextWorkout
             try? store.save(phone, as: "phone")
         }
         choose()
         noticeChange(from: before)
-        if let phone = message.phone { letGo(phone.saved) }
+        if let phone { letGo(phone.saved) }
         changed()
     }
 

@@ -3,13 +3,13 @@ name: Lifting
 options:
   bundleIdPrefix: com.schran
   createIntermediateGroups: true
-  # Minimum versions. Keep Packages/Progression/Package.swift in step.
+  # Minimum versions. Keep Package.swift in both packages in step.
   deploymentTarget:
     iOS: "27.0"
     watchOS: "27.0"
 settings:
   base:
-    MARKETING_VERSION: "0.1.0"
+    MARKETING_VERSION: "1.0.0"
     CURRENT_PROJECT_VERSION: "1" # release builds override this
     SWIFT_VERSION: "6.0"
     DEVELOPMENT_TEAM: U754JPR84Z
@@ -18,16 +18,18 @@ settings:
     ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     INFOPLIST_KEY_CFBundleDisplayName: Lifting
     INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO
-    INFOPLIST_KEY_NSHealthShareUsageDescription: Lifting reads heart rate and workout data to show it during your workout.
-    INFOPLIST_KEY_NSHealthUpdateUsageDescription: Lifting saves your completed workouts to Apple Health.
+    INFOPLIST_KEY_NSHealthShareUsageDescription: Lifting reads your heart rate to show it during a workout and in History.
+    INFOPLIST_KEY_NSHealthUpdateUsageDescription: Lifting saves your workouts to Apple Health.
 packages:
   Progression:
     path: Packages/Progression
+  WorkoutCore:
+    path: Packages/WorkoutCore
 targets:
   Lifting:
     type: application
     platform: iOS
-    sources: [App, Shared]
+    sources: [App, Shared, PopUpShared]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.schran.lifting
@@ -36,13 +38,37 @@ targets:
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UIUserInterfaceStyle: Light
+        INFOPLIST_KEY_NSSupportsLiveActivities: YES
     dependencies:
-      - package: Progression
+      - package: WorkoutCore
       - target: LiftingWatch
+      - target: LiftingPopUp
+  LiftingPopUp:
+    type: app-extension
+    platform: iOS
+    sources: [PopUp, PopUpShared]
+    info:
+      path: Config/Generated/PopUp-Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.schran.lifting.popup
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        SKIP_INSTALL: YES
+    dependencies:
+      - package: WorkoutCore
   LiftingWatch:
     type: application
     platform: watchOS
     sources: [Watch, Shared]
+    info:
+      path: Config/Generated/Watch-Info.plist
+      properties:
+        WKBackgroundModes: [workout-processing]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.schran.lifting.watchkitapp
@@ -50,12 +76,20 @@ targets:
         INFOPLIST_KEY_WKCompanionAppBundleIdentifier: com.schran.lifting
         SKIP_INSTALL: YES
     dependencies:
-      - package: Progression
+      - package: WorkoutCore
+  LiftingUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Lifting
 schemes:
   Lifting:
     build:
       targets:
         Lifting: all
+    test:
+      targets: [LiftingUITests]
   LiftingWatch:
     build:
       targets:

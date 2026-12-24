@@ -330,7 +330,8 @@ public final class PhoneModel {
     public func message() -> SyncMessage {
         let id = session?.state.id ?? lastJournal
         let events = session?.events ?? id.map(store.events) ?? []
-        return SyncMessage(phone: .init(context: session?.context ?? RulesContext(), nextWorkout: letter.title, saved: watchEvents),
+        return SyncMessage(phone: .init(context: session?.context ?? RulesContext(), nextWorkout: letter.title, saved: watchEvents,
+                                         madeAt: now()),
                            events: events)
     }
 
@@ -395,6 +396,9 @@ public final class PhoneModel {
     public func nextWeight(_ slot: Slot, _ exercise: Exercise) -> Prescription? {
         log.coach.plan(for: slot, on: today).prescription(for: exercise)
     }
+
+    /// The weight an exercise stands at, on hold or not, before any lighter comeback. `nil` if never found.
+    public func savedWeight(_ slot: Slot, _ exercise: Exercise) -> Double? { log.coach.savedWeight(slot, exercise) }
 
     /// Counts today if that exercise hasn't started, otherwise next time.
     /// - Returns: whether it counts today.

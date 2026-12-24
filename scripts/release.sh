@@ -14,6 +14,7 @@ xcodebuild archive -quiet -project Lifting.xcodeproj -scheme Lifting \
   -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" \
   CURRENT_PROJECT_VERSION="$BUILD_NUMBER" CODE_SIGNING_ALLOWED=NO
 
+codesign --force --sign - "$APP/PlugIns/LiftingPopUp.appex"
 codesign --force --sign - --entitlements Config/LiftingWatch.entitlements "$APP/Watch/LiftingWatch.app"
 codesign --force --sign - --entitlements Config/Lifting.entitlements "$APP"
 

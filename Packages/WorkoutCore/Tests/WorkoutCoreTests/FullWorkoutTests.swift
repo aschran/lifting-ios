@@ -106,6 +106,19 @@ import Testing
         #expect(gym.state == gym.watch.session?.state)
     }
 
+    @Test func anOldMessageDoesNotUndoANewerOne() throws {
+        let gym = try Gym()
+        let old = gym.phone.message()
+        gym.wait(1)
+        gym.skipTo(.c)
+        #expect(gym.watch.nextWorkout == "C: lower")
+        gym.phone.start()
+        gym.wait(1)
+        gym.watch.receive(old)
+        #expect(gym.watch.nextWorkout == "C: lower")
+        #expect(gym.watch.session != nil)
+    }
+
     @Test func aSkipNeverHidesALoggedSet() throws {
         let gym = try Gym()
         gym.phone.start()
