@@ -43,7 +43,7 @@ jobs:
       - name: Build both apps
         id: apps
         run: scripts/screenshots.sh build
-        timeout-minutes: 15
+        timeout-minutes: 22
       - name: Start the phone simulator
         id: phone
         if: ${{ !cancelled() && steps.apps.outcome == 'success' }}

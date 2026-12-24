@@ -178,6 +178,13 @@ build)
   say "Phone app built"
   xcodebuild build -scheme LiftingWatch -destination "id=$watch" "${common[@]}" || failed=1
   say "Watch app built"
+  # As TestFlight gets it: without the demos, for real devices, and with the same version in all three.
+  xcodebuild build -scheme Lifting -configuration Release -destination "generic/platform=iOS" "${common[@]}" CODE_SIGNING_ALLOWED=NO || failed=1
+  app="$DERIVED/Build/Products/Release-iphoneos/Lifting.app"
+  for part in "$app" "$app/Watch/LiftingWatch.app" "$app/PlugIns/LiftingPopUp.appex"; do
+    /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$part/Info.plist" || failed=1
+  done | uniq | awk '{print "Version " $0} END {exit NR != 1}' || { say "Different versions"; failed=1; }
+  say "Release built"
   ;;
 start)
   # Nothing else on this Mac needs its search index.

@@ -62,6 +62,9 @@ targets:
     info:
       path: Config/Generated/PopUp-Info.plist
       properties:
+        # XcodeGen would write 1.0 and 1. Apple wants the same versions in all three.
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
@@ -84,6 +87,8 @@ targets:
     info:
       path: Config/Generated/Watch-Info.plist
       properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         WKBackgroundModes: [workout-processing]
         # Apple asks for this too, or buzzes may not work with the wrist down.
         UIBackgroundModes: [audio]

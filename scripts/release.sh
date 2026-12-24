@@ -30,6 +30,9 @@ fi
 
 rm -rf build/ipa && mkdir -p build/ipa
 unzip -q build/export/*.ipa -d build/ipa
+build=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' build/ipa/Payload/Lifting.app/PlugIns/LiftingPopUp.appex/Info.plist)
+echo "Pop-up: build $build"
+[ "$build" = "$BUILD_NUMBER" ]
 for app in build/ipa/Payload/Lifting.app build/ipa/Payload/Lifting.app/Watch/LiftingWatch.app; do
   codesign --verify --strict "$app"
   codesign -d --entitlements - --xml "$app" 2>/dev/null >"$RUNNER_TEMP/entitlements.plist"
