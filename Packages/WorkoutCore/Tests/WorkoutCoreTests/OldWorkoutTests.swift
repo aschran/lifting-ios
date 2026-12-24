@@ -59,7 +59,8 @@ import Testing
         for number in 1...3 { gym.phone.correct(gym.phone.log.workouts[0].id, .row, number, weight: 113, reps: 9, repsLeft: 1, note: "") }
         let coach = gym.phone.log.coach
         #expect(coach.stepUp(from: 1100, in: .row) == nil)
-        #expect(coach.stepUp(from: 110, in: .row)?.weight == 113)
+        // The right weight isn't learned either: it could move a newer one.
+        #expect(coach.stepUp(from: 110, in: .row)?.weight == 115)
         #expect(gym.phone.nextWeight(.row, .row)?.weight == before?.weight)
         #expect(ProgressSummary(gym.phone.log, .row)?.points.map(\.weight) == [113, 110, 110])
     }

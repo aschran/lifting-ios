@@ -51,7 +51,14 @@ public final class PhoneModel {
     public private(set) var order: [Station] = []
     private var previousOrder: [Station]?
     public private(set) var cuts: [Program.Cut] = []
-    public var backHurts: Bool?
+    /// Counts only on the day it was given.
+    public var backHurts: Bool? {
+        get { backAnswer.flatMap { $0.day == today ? $0.hurts : nil } }
+        set { backAnswer = newValue.map { (today, $0) } }
+    }
+    private var backAnswer: (day: CalendarDay, hurts: Bool)?
+    /// Whether today's workout was picked by hand, instead of being the next in order.
+    @ObservationIgnored private var isChosen = false
 
     /// The reps shown while logging, on the phone and in the pop-up.
     public var draftReps = 0
@@ -130,13 +137,17 @@ public final class PhoneModel {
             watchEvents[id] = events.count { $0.device == .watch }
             if lastJournal == nil { lastJournal = id }
             guard let state = WorkoutState(events), !state.isDeleted else { continue }
-            if state.finished == nil {
-                if session == nil, log[id] == nil {
-                    session = Session(context: log.context(before: Stamp(state.beginning.time)), events: events)
-                }
-            } else if log[id] == nil {
-                save(state.file(app: app, now: now()))
+            let isLatest = !log.workouts.contains { $0.started.date > state.beginning.time }
+            if state.isEmpty && session != nil { continue }
+            if state.finished == nil, session == nil, isLatest || log[id] == nil {
+                if log[id] != nil { removeFile(id) }
+                session = Session(context: log.context(before: Stamp(state.beginning.time)), events: events)
+                continue
             }
+            let file = state.file(app: app, now: state.lastEnd ?? state.beginning.time)
+            // It may have been closed just before late sets from the Watch reached the file.
+            let complete = log[id]?.adding(file) ?? file
+            if complete != log[id] { save(complete) }
         }
     }
 
@@ -236,8 +247,21 @@ public final class PhoneModel {
     private func resetToday() {
         saveCheckpoint()
         letter = coach.nextLetter
+        isChosen = false
         backHurts = nil
         resetList()
+    }
+
+    /// After something changed that may matter today. What was already chosen for today stays.
+    private func updateToday() {
+        saveCheckpoint()
+        planCache = nil
+        if !isChosen && letter != coach.nextLetter {
+            letter = coach.nextLetter
+            resetList()
+        } else if Set(Station.usualOrder(for: plan)) != Set(order) {
+            resetList()
+        }
     }
 
     private func resetList() {
@@ -249,6 +273,7 @@ public final class PhoneModel {
 
     public func choose(_ letter: Letter) {
         self.letter = letter
+        isChosen = true
         resetList()
         changed()
     }
@@ -463,16 +488,18 @@ public final class PhoneModel {
         if isNew { changed() }
     }
 
+    /// A saved workout is going on again.
+    private func removeFile(_ id: UUID) {
+        store.removeWorkout(id)
+        log = TrainingLog(settings: log.settings, workouts: log.workouts.filter { $0.id != id }, changes: log.changes, base: log.base)
+    }
+
     /// Events from the Watch for a workout that isn't open here.
     private func addLate(_ new: [Event], to old: [Event]) {
         guard let state = WorkoutState(old + new), !state.isDeleted else { return }
         if state.finished == nil && session == nil {
             // The phone thought it was forgotten, but the Watch was still going.
-            if log[state.id] != nil {
-                store.removeWorkout(state.id)
-                log = TrainingLog(settings: log.settings, workouts: log.workouts.filter { $0.id != state.id }, changes: log.changes,
-                                  base: log.base)
-            }
+            if log[state.id] != nil { removeFile(state.id) }
             session = Session(context: log.context(before: Stamp(state.beginning.time)), events: old + new)
             lastJournal = state.id
             remember { $0.nextTime = nil }
@@ -510,11 +537,11 @@ public final class PhoneModel {
                 if let old = saved[record.slot] { merged[record.slot]?.settleAnswers(before: old) }
             }
             merged.ended = max(saved.ended, file.ended)
-            file = merged
+            file = merged.adding(file)
         }
         if let ended = Session(context: log.context(before: file.started), events: old + new) { _ = keep(ended, as: file) }
         updateSessionContext()
-        if session == nil { resetToday() }
+        if session == nil { updateToday() }
     }
 
     // MARK: - Weights
@@ -546,10 +573,7 @@ public final class PhoneModel {
     }
 
     private func refreshToday() {
-        saveCheckpoint()
-        planCache = nil
-        let usual = Station.usualOrder(for: plan)
-        if Set(usual) != Set(order) { resetList() }
+        updateToday()
         changed()
     }
 
@@ -642,7 +666,8 @@ public final class PhoneModel {
 
     public func reportBackPain(daysAgo: Int) {
         guard add(Change(at: Stamp(now()), .backPain(began: today + -daysAgo))) else { return }
-        resetToday()
+        backHurts = nil
+        updateToday()
         changed()
     }
 
@@ -705,10 +730,12 @@ public final class PhoneModel {
             found.now = try await github.read(GitHubLog.nowPath, connection)
         }
 
+        // What this phone uploaded itself says nothing about workouts done elsewhere with the settings.
+        let isOwnBase = found.base.map { Self.digest($0) == memory.uploaded[GitHubLog.basePath] } ?? true
         if needsHistory { guard restore(found) else { return } }
-        if needsSettings { adopt(settingsData, isLate: found.workouts.isEmpty && found.base == nil) }
+        if needsSettings { adopt(settingsData, isLate: found.workouts.isEmpty && isOwnBase) }
         updateSessionContext()
-        if session == nil { resetToday() }
+        if session == nil { updateToday() }
         changed()
     }
 

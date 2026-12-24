@@ -37,6 +37,10 @@ struct Judge {
         if scope == .todayOnly {
             // Going lighter partway doesn't hide that the planned weight was too heavy.
             if !track.isComingBack && tooHeavyDespiteStopping(&track) { return }
+            if !oneWeight && !track.isComingBack && !longOff {
+                track.reason = "No change. Last time didn't count because the weight changed partway through."
+                return
+            }
             track.restartCount()
             if longOff { track.weight = nil }
             track.reason = track.weight.map { "Back to \(say($0)). Last time's weight was for that day only." }

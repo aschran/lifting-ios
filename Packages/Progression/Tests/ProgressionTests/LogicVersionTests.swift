@@ -5,7 +5,7 @@ import Testing
 @Suite struct LogicVersion {
     /// If the test fails because the rules were changed on purpose, raise `Program.logicVersion` and put the
     /// new numbers here. Without that, everyone's old workouts would be judged again.
-    static let expected = (version: 1, fingerprint: 9_752_016_801_091_971_824 as UInt64)
+    static let expected = (version: 1, fingerprint: 16_652_907_362_098_899_313 as UInt64)
 
     @Test func raisedWheneverResultsChange() {
         var state: UInt64 = 42

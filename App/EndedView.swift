@@ -103,7 +103,8 @@ struct QuestionBoxes: View {
             VStack(alignment: .leading, spacing: 9) {
                 switch question {
                 case .pain(let slot, let exercise, let hurtAt, let switched): pain(slot, exercise, hurtAt, switched)
-                case .weight(let slot, let exercise, let used, let recommended, _): weight(slot, exercise, used, recommended)
+                case .weight(let slot, let exercise, let used, let recommended, let canBeMissing, _):
+                    weight(slot, exercise, used, recommended, canBeMissing)
                 case .fourthSets(let slipping):
                     Text("\(names(slipping)) have all lost reps two workouts in a row. Skip the 4th squat and bench sets for two weeks?")
                         .size(16, .bold)
@@ -141,10 +142,9 @@ struct QuestionBoxes: View {
         }
     }
 
-    @ViewBuilder private func weight(_ slot: Slot, _ exercise: Exercise, _ used: Double, _ recommended: Double) -> some View {
+    @ViewBuilder private func weight(_ slot: Slot, _ exercise: Exercise, _ used: Double, _ recommended: Double,
+                                     _ canBeMissing: Bool) -> some View {
         let chosen = file[slot]?.changedWeight.first { $0.exercise == exercise }?.nextTime
-        // Barbells, chin-ups and hip extensions can always be loaded, so only machines can lack a weight.
-        let canBeMissing = !exercise.isBarbell && !exercise.isBodyweight
         Text("You used \(exercise.shortLabel(used)) on \(exercise.inSentence), not \(exercise.shortLabel(recommended)). Next time?").size(16, .bold)
         Choices(options: [(WeightAnswer.backToPlan, "Back to \(exercise.shortLabel(recommended))"), (.keep, "\(exercise.shortLabel(used)) again")]
                     + (canBeMissing ? [(.notAvailable, "\(exercise.shortLabel(recommended)) isn't available")] : []),

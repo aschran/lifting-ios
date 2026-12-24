@@ -145,7 +145,7 @@ import Testing
         #expect(gym.phone.nextWeight(.chinUp, .chinUp)?.weight == 0)
     }
 
-    @Test func doingItAfterAllTakesBackStopping() throws {
+    @Test func doingItAfterAllKeepsThePainReport() throws {
         let gym = try Gym()
         gym.phone.start()
         gym.lift()
@@ -153,7 +153,8 @@ import Testing
         #expect(gym.state[.squat]!.isDone)
         gym.act(.phone, .unskipped([SetRef(.squat, 2)]))
         #expect(gym.state.current?.ref == SetRef(.squat, 2))
-        #expect(!gym.state.hasPain)
+        #expect(gym.state.hasPain)
+        #expect(!gym.state[.squat]!.stopped)
     }
 
     // MARK: Weight changes
@@ -168,7 +169,7 @@ import Testing
         #expect(gym.state[.benchB]!.doneSets.map(\.set.weight) == [185, 180])
         while gym.state.current != nil { gym.lift() }
         #expect(gym.phone.session!.questions(now: gym.time)
-            == [.weight(.benchB, .bench, used: 180, recommended: 185, isComingBack: false)])
+            == [.weight(.benchB, .bench, used: 180, recommended: 185, canBeMissing: false, isComingBack: false)])
         gym.phone.finish()
         #expect(gym.phone.nextWeight(.benchB, .bench)?.weight == 185)
     }

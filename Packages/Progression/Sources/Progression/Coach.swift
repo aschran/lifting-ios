@@ -53,6 +53,8 @@ public struct Coach: Equatable, Codable, Sendable {
     private var lastDone: [Exercise: CalendarDay] = [:]
     /// The latest days squats and hip extensions were done, for back pain reported later.
     private var backLoaded: [Exercise: [CalendarDay]] = [:]
+    /// The weight of the last squats, for back pain that starts after them.
+    private var lastSquat: Double?
     private var fewerSetsUntil: CalendarDay?
 
     /// The workout that comes next.
@@ -217,10 +219,12 @@ public struct Coach: Equatable, Codable, Sendable {
         for entry in log {
             switch entry {
             case .workout(let workout):
-                for set in workout.sets where !workout.handChanges.contains(where: {
+                // A mistyped weight that was corrected isn't real. The right one isn't added either, because
+                // correcting an old set must not move a newer weight.
+                for set in workout.sets where set.correctedWeight == nil && !workout.handChanges.contains(where: {
                     $0.slot == set.slot && $0.exercise == set.exercise && $0.scope == .todayOnly
                 }) {
-                    weights[set.exercise]!.add(set.correctedWeight ?? set.weight)
+                    weights[set.exercise]!.add(set.weight)
                 }
             case .weightSet(_, _, let exercise, let weight): weights[exercise]!.add(weight)
             default: break
@@ -366,6 +370,7 @@ public struct Coach: Equatable, Codable, Sendable {
             done.append(key)
         }
         for key in done { apply(workout, to: key) }
+        lastSquat = workout.sets.filter { $0.exercise == .squat }.map(\.weight).max() ?? lastSquat
         for rules in Program.slots(on: workout.letter) {
             countCalmTurn(rules, workout, done)
             if let other = Self.otherBenchDay(rules.slot) {
@@ -598,9 +603,11 @@ public struct Coach: Equatable, Codable, Sendable {
     }
 
     /// About 25% lighter than what hurt, and never heavier than what was already planned or pain-free.
-    private func returnToSquats(_ track: inout Track, old: Double, hurtAt: Double? = nil, painFree: Double? = nil) {
+    /// - Parameter setOffAt: the weight of squats that hurt only afterwards.
+    private func returnToSquats(_ track: inout Track, old: Double, hurtAt: Double? = nil, setOffAt: Double? = nil,
+                                painFree: Double? = nil) {
         let limits = [hurtAt == nil ? track.weight : nil, painFree].compactMap { $0 }
-        let start = limits.reduce(weights(.squat).about(0.75, of: min(old, hurtAt ?? old)), min)
+        let start = limits.reduce(weights(.squat).about(0.75, of: min(old, hurtAt ?? setOffAt ?? old)), min)
         track.startComingBack(at: start, old: old, normalAt: old * 0.9,
                               "About 25% lighter after back pain. Up one step after each pain-free workout.")
         track.climbsOneStepAtATime = track.isComingBack
@@ -656,13 +663,17 @@ public struct Coach: Equatable, Codable, Sendable {
         }
         if wasActive { return }
 
+        var setOffAt: Double?
         for cause in Self.loadsTheBack where cause != .squat || exercise != .squat {
-            if lastLoaded(cause, by: day).map(isRecent) ?? false { startFourWeeks(for: cause, from: day) }
+            if lastLoaded(cause, by: day).map(isRecent) ?? false {
+                startFourWeeks(for: cause, from: day)
+                if cause == .squat { setOffAt = lastSquat }
+            }
         }
         let squat = Key(.squat, .squat), hip = Key(.hipExtension, .hipExtension)
         // A raise that hasn't been tried yet isn't an old weight.
         if let old = tracks[squat]!.old ?? tracks[squat]!.wentUpFrom ?? tracks[squat]!.weight {
-            returnToSquats(&tracks[squat]!, old: old)
+            returnToSquats(&tracks[squat]!, old: old, setOffAt: setOffAt)
         }
         returnToHipExtensions(&tracks[hip]!)
     }

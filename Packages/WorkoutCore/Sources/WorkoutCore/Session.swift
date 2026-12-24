@@ -27,13 +27,14 @@ extension RulesContext {
 public enum EndQuestion: Equatable, Sendable, Identifiable {
     /// Did a lighter weight than `hurtAt` feel fine?
     case pain(Slot, Exercise, hurtAt: Double?, switched: Bool)
-    case weight(Slot, Exercise, used: Double, recommended: Double, isComingBack: Bool)
+    /// - `canBeMissing`: whether to offer "isn't available". Barbells, chin-ups and hip extensions can always be loaded.
+    case weight(Slot, Exercise, used: Double, recommended: Double, canBeMissing: Bool, isComingBack: Bool)
     case fourthSets([Exercise])
 
     public var id: String {
         switch self {
         case .pain(let slot, let exercise, _, _): "pain-\(slot.rawValue)-\(exercise.id)"
-        case .weight(let slot, let exercise, _, _, _): "weight-\(slot.rawValue)-\(exercise.id)"
+        case .weight(let slot, let exercise, _, _, _, _): "weight-\(slot.rawValue)-\(exercise.id)"
         case .fourthSets: "fourthSets"
         }
     }
@@ -151,8 +152,12 @@ public struct Session: Sendable {
                 }
                 let back = next(.backToPlan)
                 guard back != next(.keep) else { continue }
-                result.append(.weight(record.slot, change.exercise, used: used, recommended: back ?? change.recommended,
-                                      isComingBack: record.planned.isComingBackFromPain == true))
+                result.append(.weight(
+                    record.slot, change.exercise, used: used, recommended: back ?? change.recommended,
+                    // On a day that was only planned lighter, the usual weight isn't the one that was missing.
+                    canBeMissing: !change.exercise.isBarbell && !change.exercise.isBodyweight
+                        && (back ?? change.recommended) == change.recommended,
+                    isComingBack: record.planned.isComingBackFromPain == true))
             }
         }
         var unanswered = file

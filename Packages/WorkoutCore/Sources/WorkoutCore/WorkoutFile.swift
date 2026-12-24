@@ -251,6 +251,38 @@ extension WorkoutFile {
             + (skipFourthSets.map { [.fourthSetsAnswer(day, skip: $0)] } ?? [])
     }
 
+    /// Adds sets, pain and answers that are only in `other`, which is the same workout. Nothing in this one
+    /// changes, because it may have been corrected, except that a logged set beats a skipped one.
+    func adding(_ other: WorkoutFile) -> WorkoutFile {
+        var result = self
+        for theirs in other.exercises {
+            guard var mine = result[theirs.slot] else { continue }
+            let old = mine
+            for set in theirs.sets where !mine.sets.contains(where: { $0.number == set.number && ($0.isDone || !set.isDone) }) {
+                mine.sets.removeAll { $0.number == set.number }
+                mine.sets.append(set)
+            }
+            mine.sets.sort { $0.number < $1.number }
+            for pain in theirs.pain where !mine.pain.contains(pain) { mine.pain.append(pain) }
+            for lighter in theirs.lighterWeight where !mine.lighterWeight.contains(where: { $0.exercise == lighter.exercise }) {
+                mine.lighterWeight.append(lighter)
+            }
+            guard mine != old else { continue }
+            mine.settleAnswers(before: old)
+            for set in theirs.sets {
+                if let index = mine.sets.firstIndex(where: { $0.number == set.number }) { mine.sets[index].order = set.order }
+            }
+            result[theirs.slot] = mine
+        }
+        for answer in other.nextWeights
+        where !result.nextWeights.contains(where: { $0.exercise == answer.exercise && $0.above == answer.above }) {
+            result.nextWeights.append(answer)
+        }
+        result.skipFourthSets = skipFourthSets ?? other.skipFourthSets
+        if result != self { result.ended = max(ended, other.ended) }
+        return result
+    }
+
     public var doneCount: Int { exercises.reduce(0) { $0 + $1.sets.count(where: \.isDone) } }
     public var hasPain: Bool { exercises.contains { !$0.pain.isEmpty } }
     public var minutes: Int { max(1, Int((ended.date.timeIntervalSince(started.date) / 60).rounded())) }

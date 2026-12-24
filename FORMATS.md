@@ -5,7 +5,7 @@ The app keeps its data in a private repository, in a folder called `app/`. Nothi
 | File | Written by | What it is |
 |---|---|---|
 | `app/settings.json` | a person | Starting weights and personal rules. The app only reads it |
-| `app/workouts/2030-01-07-B-1a2b3c4d.json` | the app | One finished workout. Rewritten if a set or note is corrected |
+| `app/workouts/2030-01-07-B-1a2b3c4d.json` | the app | One finished workout. Rewritten if a set or note is corrected. GitHub lists at most 1,000 files per folder, which matters only when a new phone brings back the history |
 | `app/changes.json` | the app | Weights set by hand between workouts, reports of back pain, and machine weights learned in deleted workouts |
 | `app/rules-start.json` | the app | Only after the program changes, or when settings arrive after the first workouts: where every exercise stood just before. New rules go on from there and never judge older workouts again |
 | `app/rules-now.json` | the app | Where every exercise stands now. A new phone with a newer app starts from it |

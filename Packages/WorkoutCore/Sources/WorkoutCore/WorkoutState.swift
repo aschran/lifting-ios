@@ -264,9 +264,9 @@ public struct WorkoutState: Equatable, Sendable {
                 guard let why = self[ref.slot]?.sets[ref.number]?.skipReason else { continue }
                 self[ref.slot]!.sets[ref.number] = nil
                 // Going on after all takes back "stop for today", but not for a set skipped for another reason.
+                // It still hurt, so the report stays.
                 if self[ref.slot]!.stopped && why == .itHurts {
                     self[ref.slot]!.stopped = false
-                    self[ref.slot]!.pains.removeLast()
                     let normal = self[ref.slot]!.normalSets
                     self[ref.slot]!.sets = self[ref.slot]!.sets.filter { $0.key <= normal || $0.value.skipReason != .itHurts }
                 }

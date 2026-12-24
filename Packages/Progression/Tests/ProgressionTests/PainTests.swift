@@ -445,6 +445,16 @@ import Testing
         #expect(later.prescription?.exercise == .squat)
     }
 
+    @Test func backPainAfterLighterSquatsStartsLighterStill() {
+        let first = workout(0, .a, sets(.squat, at: 200, [5]), [Pain(.squat, .squat, .lowerBack)])
+        let calm = [workout(2, .b, back: false), workout(4, .c, back: false)]
+        let log = [first] + calm + [workout(7, .a, sets(.squat, at: 150, [8, 8, 8, 8])), .backPain(began: start + 8),
+                                    workout(9, .b, back: false), workout(11, .c, back: false)]
+        // 25% below the 150 that set it off, not below the old 200.
+        #expect(coach(first, calm[0], calm[1]).plan(for: .squat, on: start + 7).prescription?.weight == 150)
+        #expect(Coach(settings: settings, log: log).plan(for: .squat, on: start + 40).prescription?.weight == 110)
+    }
+
     @Test func neverRaisesTheSquat() {
         // Already back at 100 after another pain, when the back hurts too.
         let earlier = workout(0, .a, sets(.squat, at: 200, [5]), [Pain(.squat, .squat, .elsewhere, painFree: .weight(100))])
