@@ -194,8 +194,11 @@ final class Demo {
             gym.lift(until: .triceps)
             gym.lift(13)
             gym.wait(25)
-        case "finding":
+        case "progress":
+            for week in 0...6 { gym.workout(.a, daysAgo: Double(65 - 7 * week)) }
             gym.past()
+        case "finding":
+            gym.go(daysAgo: 0)
             phone.choose(.d)
             phone.start()
             gym.lift(until: .lateralRaise)

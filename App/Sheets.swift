@@ -46,7 +46,7 @@ struct SheetView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) { content }
-                .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 26)
+                .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }

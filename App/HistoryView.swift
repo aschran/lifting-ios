@@ -172,6 +172,7 @@ struct ProgressTab: View {
     private func chart(_ summary: ProgressSummary) -> some View {
         let weights = summary.points.map(\.weight), low = weights.min() ?? 0, high = weights.max() ?? 0
         let room = max(5, (high - low) * 0.25)
+        let days = summary.points.map(\.day.number), first = days.min()!, last = days.max()!
         return Chart(summary.points) { point in
             LineMark(x: .value("Day", point.day.number), y: .value("Weight", point.weight))
                 .interpolationMethod(.stepEnd).foregroundStyle(Paint.blue)
@@ -179,15 +180,17 @@ struct ProgressTab: View {
                 .accessibilityLabel(point.day.medium).accessibilityValue(summary.exercise.label(point.weight))
         }
         .chartYScale(domain: (low - room)...(high + room))
+        // Without this, the axis starts at day zero, and every dot ends up at the right edge.
+        .chartXScale(domain: first == last ? first - 1...last + 1 : first...last, range: .plotDimension(padding: 8))
         .chartXAxis {
-            AxisMarks(values: Array(Set([summary.points.first!.day.number, summary.points.last!.day.number]))) { value in
-                AxisValueLabel(anchor: value.index == 0 ? .topLeading : .topTrailing) {
+            AxisMarks(values: first == last ? [first] : [first, last]) { value in
+                AxisValueLabel(anchor: first == last ? .top : value.index == 0 ? .topLeading : .topTrailing) {
                     if let number = value.as(Int.self) { Text(CalendarDay(number: number).short) }
                 }
             }
         }
         .chartYAxis {
-            AxisMarks(position: .leading, values: Array(Set([low, high]))) { value in
+            AxisMarks(position: .leading, values: low == high ? [low] : [low, high]) { value in
                 AxisGridLine()
                 AxisValueLabel { if let weight = value.as(Double.self) { Text(summary.exercise.label(weight)) } }
             }

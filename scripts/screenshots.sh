@@ -61,16 +61,30 @@ boot() { # udid, app
   say "Installed"
 }
 
+used() { ps -o time= -p "$1" | awk -F: '{print int(($1 * 60 + $2) * 100)}'; }
+
+# Waits until a screen has been drawn and hardly uses the processor. Simulated apps are ordinary processes of this Mac.
+rest() { # pid; sets `busy` if that takes too long
+  local before after=0 i calm=0
+  busy=""
+  sleep 2
+  for ((i = 0; i < 25; i++)); do
+    before=$(used "$1") || return 0; sleep 1; after=$(used "$1") || return 0 # it crashed
+    # Drawn (over 0.3 s of work so far), and then under 0.12 s per second, twice in a row.
+    if ((${after:-0} > 30 && ${after:-0} - ${before:-0} < 12)); then ((++calm < 2)) || return 0; else calm=0; fi
+  done
+  busy=" KEEPS WORKING ($((${after:-0} - ${before:-0}))% of a processor)"
+}
+
 shoot() { # udid, bundle id, folder, prefix, screens
-  local id=$1 bundle=$2 folder=$3 prefix=$4 pid cpu; shift 4
+  local id=$1 bundle=$2 folder=$3 prefix=$4 pid busy; shift 4
   for screen in "$@"; do
     pid=$(limit 60 xcrun simctl launch --terminate-running-process "$id" "$bundle" -demo "$prefix$screen" | awk '{print $NF}') \
       || { say "$screen didn't start"; failed=1; busy; continue; }
-    sleep 4
+    rest "$pid"
     limit 30 xcrun simctl io "$id" screenshot --type=jpeg "$folder/$screen.jpg" >/dev/null 2>&1 || { say "No picture of $screen"; failed=1; }
-    # Simulated apps are ordinary processes of this Mac. A screen at rest should hardly use the processor.
-    if cpu=$(ps -o %cpu= -p "$pid"); then
-      say "$screen (processor ${cpu// /}%)"
+    if ps -p "$pid" >/dev/null; then
+      say "$screen$busy"; [ -z "$busy" ] || failed=1
     else
       say "$screen CRASHED"; failed=1
     fi

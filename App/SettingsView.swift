@@ -78,7 +78,7 @@ struct BaseWeightSheet: View {
         let new = weight ?? saved ?? Finding.lightest(exercise)
         SheetTitle(exercise.title)
         WeightPicker(exercise: exercise, weight: Binding(get: { new }, set: { weight = $0 }))
-        Text("A new weight restarts the count toward an increase.").second().frame(maxWidth: .infinity)
+        Text("A new weight restarts the count toward an increase.").second().multilineTextAlignment(.center).frame(maxWidth: .infinity)
         Pad("Save", look: .go) {
             if new != saved {
                 let countsToday = host.phone.setWeight(new, slot, exercise)
