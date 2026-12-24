@@ -1,0 +1,48 @@
+# File formats
+
+The app keeps its data in a private repository, in a folder called `app/`. Nothing in that folder is public. The examples here are made up.
+
+| File | Written by | What it is |
+|---|---|---|
+| `app/settings.json` | a person | Starting weights and personal rules. The app only reads it |
+| `app/workouts/2030-01-07-B-1a2b3c4d.json` | the app | One finished workout. Rewritten if a set or note is corrected |
+| `app/changes.json` | the app | Weights set by hand between workouts, reports of back pain, and machine weights learned in deleted workouts |
+
+Slots and exercises use the names in `Program.swift`, such as `benchB`, `legCurl` and `beltSquat`. Weights are in pounds. For chin-ups and hip extensions they are what is added to the body. Times are local, with their offset.
+
+## settings.json
+
+```json
+{
+  "format": 1,
+  "startingWeights": {
+    "squat": 225,
+    "squat.beltSquat": 100,
+    "benchB": 185,
+    "row": 110
+  },
+  "machineWeights": { "row": [100, 110, 125] },
+  "gentleStarts": { "facePull": { "workouts": 2, "sets": 1, "repsLeft": 4 } },
+  "repeatedPain": { "crunch": "drop", "legExtension": { "restartAt": 35 } }
+}
+```
+
+- **startingWeights:** by slot. Add `.exercise` for a replacement, which has its own weight in each slot. Anything left out starts with "find a weight".
+- **machineWeights:** weights known to exist, with nothing in between them. Lighter and heavier ones are guessed until the app learns them.
+- **gentleStarts:** fewer sets and more reps left for the first few workouts.
+- **repeatedPain:** `"drop"` stops the exercise the second time it hurts. `restartAt` goes back to that weight, and uses the replacement if it hurts twice in a row.
+
+The app loads this once, when it is first connected. A mistake in it is shown in the app and nothing is loaded.
+
+## A workout
+
+- `exercises` is in program order. `order` on each set gives the order they were really done in.
+- `planned` is what the app recommended before the workout, and why. No `weight` means it had to be found.
+- `repsLeft`: 4 means 4 or more. A missing `start` means the set was logged without tapping Start.
+- `skipped` gives the reason. `bonus` marks optional sets.
+- `pain`: where, what was done about it (`wentLighter`, `shorterRange`, `switched` or `stopped`) and the weight that hurt. `lighterWeight` says whether a lighter one felt fine.
+- `changedWeight`: another weight than planned was used. `nextTime` is `backToPlan`, `keep` or `notAvailable`.
+- `nextWeights`: what a machine's next weight turned out to be.
+- `rulesUse`: the original values of a workout corrected after something newer had already changed the weight. The rules keep using these.
+- `endedEarly` gives the reason. `endedByItself` means nobody tapped Finish.
+- Heart rate is never saved here. It stays in Apple Health.

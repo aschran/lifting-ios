@@ -1,7 +1,7 @@
 /// Personal settings. They come from private storage and are never written in this repo.
-public struct Settings: Equatable, Sendable {
+public struct Settings: Equatable, Codable, Sendable {
     /// Fewer sets and more reps left for the first few workouts of an exercise.
-    public struct GentleStart: Equatable, Sendable {
+    public struct GentleStart: Equatable, Codable, Sendable {
         public var workouts: Int
         public var sets: Int
         public var repsLeft: Int
@@ -14,7 +14,7 @@ public struct Settings: Equatable, Sendable {
     }
 
     /// What to do when an exercise keeps hurting. Without one, the general pain rules apply each time.
-    public enum RepeatedPain: Equatable, Sendable {
+    public enum RepeatedPain: Equatable, Codable, Sendable {
         /// The second time it hurts, stop doing it.
         case drop
         /// The first time, restart at this weight. Twice in a row, use the replacement until settled first.
@@ -22,7 +22,7 @@ public struct Settings: Equatable, Sendable {
     }
 
     /// An exercise in a slot. Each has its own weight.
-    public struct Key: Hashable, Sendable {
+    public struct Key: Hashable, Codable, Sendable {
         public let slot: Slot
         public let exercise: Exercise
 

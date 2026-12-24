@@ -113,6 +113,12 @@ public struct Coach: Sendable {
         return "Go lighter or shorten the range. If it still hurts, \(then)."
     }
 
+    /// The next weight up from `weight`, as far as is known, and whether that is a big step.
+    public func stepUp(from weight: Double, in exercise: Exercise) -> (weight: Double, isBig: Bool)? {
+        let weights = weights(exercise)
+        return weights.next(above: weight).map { ($0, !exercise.isBodyweight && weights.stepIsBig(from: weight)) }
+    }
+
     /// Why the original isn't used on `day`, and when it can return. `nil` when it is used.
     private func absence(of rules: SlotRules, on day: CalendarDay) -> (String, CalendarDay?)? {
         let exercise = rules.exercise
@@ -408,7 +414,7 @@ public struct Coach: Sendable {
         // The weight had to be found again, and nothing was lifted, so it still does.
         if usedWeight == nil { track.weight = nil }
 
-        let used = [usedWeight, track.weight, liftedWeight == nil ? track.wentUpFrom : nil]
+        let used = ([usedWeight, track.weight, liftedWeight == nil ? track.wentUpFrom : nil] + pains.map(\.hurtAt))
             .compactMap { $0 }.min()
         // A raise that was planned but not lifted isn't an old weight.
         let planned = track.weight.map { weight in (liftedWeight ?? 0) < weight ? track.wentUpFrom ?? weight : weight }

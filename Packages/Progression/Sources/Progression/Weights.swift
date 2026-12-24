@@ -1,5 +1,5 @@
 /// The weights an exercise can really be loaded with, in pounds, lightest first.
-public struct Weights: Equatable, Sendable {
+public struct Weights: Equatable, Codable, Sendable {
     public private(set) var all: [Double]
     /// Those that are certain. The rest are guesses from a usual step.
     private(set) var known: Set<Double>
@@ -11,6 +11,15 @@ public struct Weights: Equatable, Sendable {
 
     public init(every step: Double, from lightest: Double, through heaviest: Double = 1000) {
         self.init(Array(stride(from: lightest, through: heaviest, by: step)))
+    }
+
+    /// Weights that are certain, with nothing in between them. Lighter and heavier ones stay a guess.
+    public init(known: [Double], for exercise: Exercise) {
+        self = exercise.usualWeights
+        guard let lightest = known.min(), let heaviest = known.max() else { return }
+        all.removeAll { (lightest...heaviest).contains($0) }
+        self.known = self.known.filter { !(lightest...heaviest).contains($0) }
+        for weight in known { add(weight) }
     }
 
     /// The same weights, but only as a guess.

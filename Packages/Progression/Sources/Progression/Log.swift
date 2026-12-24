@@ -1,5 +1,5 @@
 /// One working set. Warm-ups are not logged.
-public struct LoggedSet: Equatable, Sendable {
+public struct LoggedSet: Equatable, Codable, Sendable {
     public var slot: Slot
     /// What was really done: the slot's exercise or its replacement.
     public var exercise: Exercise
@@ -17,12 +17,12 @@ public struct LoggedSet: Equatable, Sendable {
     }
 }
 
-public struct Pain: Equatable, Sendable {
-    public enum Place: Sendable { case lowerBack, elsewhere }
+public struct Pain: Equatable, Codable, Sendable {
+    public enum Place: String, Codable, Sendable { case lowerBack, elsewhere }
 
     /// Did a lighter weight feel fine? A shorter range at the same weight doesn't count, because the full
     /// range hurt. A `weight` that isn't lighter than what hurt is treated as `notTried`.
-    public enum PainFree: Equatable, Sendable {
+    public enum PainFree: Equatable, Codable, Sendable {
         case weight(Double)
         case none
         case notTried
@@ -32,8 +32,13 @@ public struct Pain: Equatable, Sendable {
     public var exercise: Exercise
     public var place: Place
     public var painFree: PainFree
+    /// The lightest weight that hurt, when a lighter one was tried and hurt too. `nil` means all of them.
+    public var hurtAt: Double?
 
-    public init(_ slot: Slot, _ exercise: Exercise, _ place: Place, painFree: PainFree = .notTried) {
+    public init(
+        _ slot: Slot, _ exercise: Exercise, _ place: Place, painFree: PainFree = .notTried, hurtAt: Double? = nil
+    ) {
+        self.hurtAt = hurtAt
         self.slot = slot
         self.exercise = exercise
         self.place = place
@@ -42,8 +47,8 @@ public struct Pain: Equatable, Sendable {
 }
 
 /// A weight changed by hand during a workout.
-public struct HandChange: Equatable, Sendable {
-    public enum Scope: Sendable { case todayOnly, fromNowOn }
+public struct HandChange: Equatable, Codable, Sendable {
+    public enum Scope: String, Codable, Sendable { case todayOnly, fromNowOn }
 
     public var slot: Slot
     public var exercise: Exercise
@@ -56,7 +61,7 @@ public struct HandChange: Equatable, Sendable {
     }
 }
 
-public struct Workout: Equatable, Sendable {
+public struct Workout: Equatable, Codable, Sendable {
     public var day: CalendarDay
     public var letter: Letter
     /// In the order they were done.
@@ -79,7 +84,7 @@ public struct Workout: Equatable, Sendable {
     }
 }
 
-public enum LogEntry: Equatable, Sendable {
+public enum LogEntry: Equatable, Codable, Sendable {
     case workout(Workout)
     /// Lower back pain noticed outside a workout, on the day it started.
     case backPain(began: CalendarDay)

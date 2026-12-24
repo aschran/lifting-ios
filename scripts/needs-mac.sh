@@ -6,8 +6,9 @@ if [ "${GITHUB_EVENT_NAME:-pull_request}" != pull_request ] || ! changed=$(git d
   echo "needs-mac=true"
   exit
 fi
+# WorkoutCore's sources use Foundation, which differs a little on Apple's systems.
 # Package.swift must match the apps' minimum versions, so it does need a Mac.
-if grep -vE '\.md$|^Packages/Progression/(Sources|Tests)/|^\.github/workflows/(testflight|retry)\.yml$|^scripts/(asc\.rb|asc-key\.sh|redact\.sh|release\.sh|retry\.sh|test-scripts\.sh)$' \
+if grep -vE '\.md$|^Packages/[A-Za-z]+/Tests/|^Packages/Progression/Sources/|^\.github/workflows/(testflight|retry)\.yml$|^scripts/(asc\.rb|asc-key\.sh|redact\.sh|release\.sh|retry\.sh|test-scripts\.sh|test-packages\.sh)$' \
   <<<"$changed" >&2; then
   echo "needs-mac=true"
 else

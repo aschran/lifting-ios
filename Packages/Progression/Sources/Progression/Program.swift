@@ -1,5 +1,5 @@
 /// The four workouts, done in order.
-public enum Letter: String, CaseIterable, Sendable {
+public enum Letter: String, CaseIterable, Codable, Sendable {
     case a = "A", b = "B", c = "C", d = "D"
 
     public var next: Letter {
@@ -62,7 +62,7 @@ public enum Exercise: String, CaseIterable, Sendable {
 }
 
 /// One line of the program. Bench is in two slots, because each bench day has its own weight.
-public enum Slot: String, CaseIterable, Sendable {
+public enum Slot: String, CaseIterable, Codable, Sendable {
     case squat, legCurl, facePull
     case benchB, row, triceps, curl
     case legExtension, hipExtension, crunch, calfRaise
@@ -113,6 +113,9 @@ public struct SlotRules: Equatable, Sendable {
 
 /// The training program as data. It mirrors PROGRAM.md: change both together.
 public enum Program {
+    /// Of PROGRAM.md. Saved with every workout.
+    public static let version = "1.5"
+
     public static let slots: [SlotRules] = [
         SlotRules(.squat, .a, .squat, or: .beltSquat, 4, 5...8, left: 2, rest: 150, replacementReps: 8...12),
         SlotRules(.legCurl, .a, .legCurl, or: .lyingLegCurl, 3, 8...12, left: 1, rest: 90),
@@ -176,12 +179,17 @@ public enum Program {
         }
     }
 
-    public struct WarmUp: Equatable, Sendable {
+    public struct WarmUp: Equatable, Codable, Sendable {
         /// 0 is bodyweight.
         public let weight: Double
         public let reps: Int
         /// Do it only if this is the first exercise of the day.
-        public var onlyIfFirst = false
+        public private(set) var onlyIfFirst = false
+    }
+
+    /// The warm-ups for a weight changed by hand.
+    public static func warmUps(for exercise: Exercise, at weight: Double) -> [WarmUp] {
+        warmUps(for: exercise, at: weight, using: exercise.usualWeights)
     }
 
     static func warmUps(for exercise: Exercise, at weight: Double, using weights: Weights) -> [WarmUp] {

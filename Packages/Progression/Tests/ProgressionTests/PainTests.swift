@@ -2,6 +2,13 @@ import Testing
 @testable import Progression
 
 @Suite struct GeneralPain {
+    @Test func aLighterWeightThatHurtTooIsTheOneToGoBelow() {
+        var row = Weekly(.row, at: 200)
+        row.add(sets(.row, at: 200, [12]) + sets(.row, at: 160, [12]),
+                pains: [Pain(.row, .row, .elsewhere, hurtAt: 160)])
+        #expect(row.next == 150)
+    }
+
     @Test func startsAtTheWeightThatDidNotHurtAndClimbsBack() {
         var row = Weekly(.row, at: 100)
         row.hurt(.elsewhere, .weight(90), reps: 10)

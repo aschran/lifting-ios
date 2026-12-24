@@ -26,8 +26,8 @@ jobs:
       - name: Test the scripts
         run: scripts/test-scripts.sh
       - run: swift --version
-      - name: Test the Progression package
-        run: swift test --package-path Packages/Progression
+      - name: Test the packages
+        run: scripts/test-packages.sh
   build:
     needs: test
     if: needs.test.outputs.needs-mac == 'true'

@@ -1,5 +1,5 @@
 /// A date with no time or time zone, so that counting days never depends on where the phone is.
-public struct CalendarDay: Hashable, Comparable, Sendable, CustomStringConvertible {
+public struct CalendarDay: Hashable, Comparable, Codable, Sendable, CustomStringConvertible {
     /// Days since 1970-01-01.
     public let number: Int
 

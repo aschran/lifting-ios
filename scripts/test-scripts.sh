@@ -20,6 +20,8 @@ expect_mac() { # true or false, then changed files
 expect_mac false README.md Packages/Progression/Sources/Progression/Coach.swift scripts/release.sh
 expect_mac true App/ContentView.swift
 expect_mac true README.md Watch/ContentView.swift
+expect_mac false Packages/WorkoutCore/Tests/WorkoutCoreTests/Gym.swift scripts/test-packages.sh
+expect_mac true Packages/WorkoutCore/Sources/WorkoutCore/Event.swift
 expect_mac true Packages/Progression/Package.swift
 expect_mac true project.yml
 expect_mac true scripts/screenshots.sh
