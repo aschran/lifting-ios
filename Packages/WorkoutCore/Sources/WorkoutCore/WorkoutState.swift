@@ -282,6 +282,8 @@ public struct WorkoutState: Equatable, Sendable {
             guard Set(new) == Set(order) else { return }
             if previousOrder == nil || !hasPoorOrder { previousOrder = order }
             order = new
+            // Moving on to another exercise also ends "one set, then back".
+            if running == nil { pick = nil }
             isManual = true
         case .putOrderBack:
             guard let previousOrder else { return }

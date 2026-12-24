@@ -21,8 +21,7 @@ struct RootView: View {
         .size(16)
         .foregroundStyle(Paint.text)
         .background(Paint.background)
-        .overlay(alignment: .top) { toast }
-        .animation(.snappy(duration: 0.25), value: host.toast)
+        .overlay(alignment: .top) { Toast() }
         .sheet(isPresented: Binding(get: { host.sheet != nil }, set: { if !$0 { host.sheet = nil } })) {
             if let sheet = host.sheet { SheetView(sheet: sheet).id(sheet) }
         }
@@ -46,17 +45,6 @@ struct RootView: View {
         case .history: HistoryView()
         case .progress: ProgressTab()
         case .settings: SettingsView()
-        }
-    }
-
-    @ViewBuilder private var toast: some View {
-        if let text = host.toast {
-            Text(text).size(16, .semibold).foregroundStyle(.white)
-                .padding(.horizontal, 18).padding(.vertical, 11)
-                .background(Color(hex: 0x0b0b0b), in: .rect(cornerRadius: 22))
-                .padding(.horizontal, 16)
-                .transition(.move(edge: .top).combined(with: .opacity))
-                .accessibilityAddTraits(.updatesFrequently)
         }
     }
 }

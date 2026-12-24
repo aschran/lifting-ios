@@ -57,7 +57,7 @@ struct PadStyle: ButtonStyle {
             .multilineTextAlignment(.center)
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
-            .frame(maxWidth: isWide ? .infinity : nil, minHeight: height)
+            .frame(minWidth: 46, maxWidth: isWide ? .infinity : nil, minHeight: height)
             .foregroundStyle(look == .neutral || look == .inPanel ? Paint.text : .white)
             .background(color, in: .rect(cornerRadius: 13))
             .contentShape(.rect)
@@ -262,6 +262,25 @@ struct PlusMinus<Value: View>: View {
         Button { change(step) } label: { Image(systemName: icon).size(20, .semibold).frame(width: 40) }
             .buttonStyle(PadStyle(look: .inPanel, height: 50, isWide: false))
             .buttonRepeatBehavior(.enabled)
+    }
+}
+
+/// Shown on the screen and on whatever sheet covers it.
+struct Toast: View {
+    @Environment(AppHost.self) private var host
+
+    var body: some View {
+        ZStack {
+            if let text = host.toast {
+                Text(text).size(16, .semibold).foregroundStyle(.white)
+                    .padding(.horizontal, 18).padding(.vertical, 11)
+                    .background(Color(hex: 0x0b0b0b), in: .rect(cornerRadius: 22))
+                    .padding(.horizontal, 16).padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .animation(.snappy(duration: 0.25), value: host.toast)
+        .allowsHitTesting(false)
     }
 }
 

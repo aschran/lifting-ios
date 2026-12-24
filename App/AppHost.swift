@@ -21,13 +21,17 @@ final class AppHost {
     }
     var sheet: Sheet?
     var historyDetail: UUID?
+    /// A note being typed. If the workout ends meanwhile, it is saved.
+    @ObservationIgnored var typing: (workout: UUID, ref: SetRef, note: String)?
+    /// Four-week breaks that began with the last report of back pain.
+    private(set) var newBreaks: [Exercise] = []
     /// A short message at the top that goes away by itself.
     private(set) var toast: String?
 
     @ObservationIgnored private var link: Link!
     @ObservationIgnored private let popUp = PopUpController()
     @ObservationIgnored let health = PhoneHealth()
-    @ObservationIgnored private let notifier = Notifier()
+    @ObservationIgnored let notifier = Notifier()
     @ObservationIgnored private let network = NWPathMonitor()
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var timer: Task<Void, Never>?
@@ -163,8 +167,37 @@ final class AppHost {
         let current = phone.session?.state.current?.ref
         defer { shownExercise = current }
         guard let sheet else { return }
-        if phone.session == nil && sheet.needsWorkout { self.sheet = nil }
+        if phone.session == nil && sheet.needsWorkout {
+            saveTyping()
+            self.sheet = nil
+        }
         if sheet.isAboutCurrentExercise && current?.slot != shownExercise?.slot { self.sheet = nil }
+    }
+
+    private func saveTyping() {
+        guard let typing else { return }
+        self.typing = nil
+        let note = typing.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        phone.edit(typing.workout, typing.ref.slot) { record in
+            guard let index = record.sets.firstIndex(where: { $0.number == typing.ref.number }) else { return }
+            record.sets[index].note = note.isEmpty ? nil : note
+        }
+    }
+
+    func reportBack(daysAgo: Int) {
+        let before = phone.backBreaks.breaks
+        phone.reportBackPain(daysAgo: daysAgo)
+        newBreaks = phone.backBreaks.breaks.filter { new in !before.contains { $0 == new } }.map(\.0)
+        sheet = .backAdvice
+    }
+
+    /// Permissions that were skipped at first launch are asked for with the first workout.
+    func openWatchAndAsk() {
+        Task {
+            if !health.wasAsked { _ = await health.ask() }
+            health.openWatchApp()
+            if await notifier.status() == .notDetermined { _ = await notifier.ask() }
+        }
     }
 
     func say(_ text: String) {

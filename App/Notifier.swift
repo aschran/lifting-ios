@@ -3,12 +3,22 @@ import UserNotifications
 import WorkoutCore
 
 @MainActor
-final class Notifier {
+final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private let center = UNUserNotificationCenter.current()
+
+    override init() {
+        super.init()
+        center.delegate = self
+    }
+
+    /// Also with the app open: without the Watch, this sound is what calls the person back.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions { [.banner, .sound] }
 
     func ask() async -> Bool { (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false }
 
-    func isAllowed() async -> Bool { await center.notificationSettings().authorizationStatus == .authorized }
+    func status() async -> UNAuthorizationStatus { await center.notificationSettings().authorizationStatus }
 
     /// "Rest over", when the Watch isn't there to buzz.
     func scheduleRest(_ rest: WorkoutState.Rest?, title: String, now: Date) {
@@ -18,7 +28,6 @@ final class Notifier {
         content.title = "Rest over"
         content.body = title
         content.sound = .default
-        content.interruptionLevel = .timeSensitive
         center.add(UNNotificationRequest(identifier: "rest", content: content, trigger: UNTimeIntervalNotificationTrigger(
             timeInterval: rest.end.timeIntervalSince(now), repeats: false)))
     }

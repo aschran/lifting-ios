@@ -1,3 +1,5 @@
+import Foundation
+
 extension Exercise {
     /// On the phone.
     public var title: String {
@@ -59,6 +61,12 @@ extension Exercise {
     public func shortLabel(_ weight: Double) -> String {
         if isBodyweight { return weight == 0 ? "BW" : "+" + Self.number(weight) }
         return Self.number(weight)
+    }
+
+    /// What someone typed, with a comma or a point. `nil` if it can't be a weight.
+    public static func typedWeight(_ text: String) -> Double? {
+        Double(text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: "."))
+            .flatMap { (0..<2000).contains($0) ? $0 : nil }
     }
 
     public static func number(_ weight: Double) -> String {

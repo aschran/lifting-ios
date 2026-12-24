@@ -7,6 +7,8 @@ struct PopUpAttributes: ActivityAttributes {
     typealias ContentState = PopUp
     /// "B: upper"
     var workout: String
+    /// Tapping the timer opens the workout.
+    static let link = URL(string: "lifting://workout")
 }
 
 /// What the pop-up's buttons do. The buttons are compiled into both the app and its widget, but always run

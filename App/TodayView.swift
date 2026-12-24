@@ -55,11 +55,11 @@ struct TodayView: View {
     private func start() {
         host.phone.start()
         guard host.phone.session != nil, !host.isDemo else { return }
-        host.health.openWatchApp()
+        host.openWatchAndAsk()
     }
 
     private func finishText(_ preview: WorkoutState) -> String {
-        Pace(host.phone.log.workouts).finish(preview, now: host.phone.now()).formatted(date: .omitted, time: .shortened)
+        Pace(host.phone.log.workouts).finish(preview, now: host.phone.now()).clock
     }
 
     private func cutName(_ cut: Program.Cut) -> String {
@@ -167,7 +167,7 @@ private struct TodayRow: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
-                    Text(title(station, preview) + (isReplaced ? ", for now" : ""))
+                    Text(title(station, preview) + (isReplaced && !isForGood ? ", for now" : ""))
                     if isUp { Text("↑").size(16, .bold).foregroundStyle(Paint.blue).accessibilityLabel("New weight") }
                 }
                 if let late = preview.lateMark(for: station) {
@@ -188,6 +188,8 @@ private struct TodayRow: View {
         station.slots.contains { slot in preview[slot].map { $0.exercise != Program.rules(for: slot).exercise } ?? false }
     }
 
+    private var isForGood: Bool { station.slots.contains { preview[$0]?.plan.change?.contains("for good") ?? false } }
+
     /// Heavier than the last time this workout was done.
     private var isUp: Bool {
         !station.isBonusSet && station.slots.contains { slot in
@@ -203,6 +205,11 @@ extension View {
     func panel(_ color: Color = Paint.panel) -> some View {
         frame(maxWidth: .infinity, alignment: .leading).padding(12).background(color, in: .rect(cornerRadius: 16))
     }
+}
+
+extension Date {
+    /// "7:20"
+    var clock: String { formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()) }
 }
 
 extension CalendarDay {

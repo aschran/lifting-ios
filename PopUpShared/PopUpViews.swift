@@ -85,22 +85,22 @@ struct PopUpExpanded: View {
                 top(popUp.saved.isEmpty ? "Set skipped" : "Set saved", prefix: "Rest")
                 line(popUp.saved.isEmpty ? " " : "✓ \(popUp.saved)").foregroundStyle(PopUpPaint.second)
                 row {
-                    if popUp.saved.isEmpty { Color.clear } else { Pad("Fix last set", FixLastSetIntent()) }
+                    if popUp.saved.isEmpty { Color.clear } else { PopUpPad("Fix last set", FixLastSetIntent()) }
                 } right: {
-                    Pad("Start early", StartSetIntent()).opacity(0.4)
+                    PopUpPad("Start early", StartSetIntent()).opacity(0.4)
                 }
             case .resting:
                 top(popUp.title, prefix: isOver ? "Over" : "Rest")
                 target
                 row {
-                    if isOver { Pad("Already did it", AlreadyDidIntent()) } else { Color.clear }
+                    if isOver { PopUpPad("Already did it", AlreadyDidIntent()) } else { Color.clear }
                 } right: {
-                    Pad(isOver ? "Start set" : "Start early", StartSetIntent(), isGo: isOver)
+                    PopUpPad(isOver ? "Start set" : "Start early", StartSetIntent(), isGo: isOver)
                 }
             case .ready:
                 top(popUp.title, prefix: "")
                 target
-                row { Pad("Already did it", AlreadyDidIntent()) } right: { Pad("Start set", StartSetIntent(), isGo: true) }
+                row { PopUpPad("Already did it", AlreadyDidIntent()) } right: { PopUpPad("Start set", StartSetIntent(), isGo: true) }
             case .lifting: entry
             case .fixing: entry
             case .done:
@@ -132,23 +132,26 @@ struct PopUpExpanded: View {
     }
 
     private func row(@ViewBuilder left: () -> some View, @ViewBuilder right: () -> some View) -> some View {
-        HStack(spacing: 8) {
-            left().frame(maxWidth: .infinity)
-            right().frame(maxWidth: .infinity).layoutPriority(1)
+        let (left, right) = (left(), right())
+        return GeometryReader { space in
+            HStack(spacing: 8) {
+                left.frame(width: max(0, space.size.width - 8) * 0.4)
+                right.frame(width: max(0, space.size.width - 8) * 0.6)
+            }
         }
         .frame(height: 52)
     }
 
     private var entry: some View {
         VStack(spacing: 8) {
+            top(popUp.title, prefix: "")
             HStack {
-                Text(popUp.title).fontWeight(.bold).lineLimit(1).minimumScaleFactor(0.7)
+                Text("Reps").foregroundStyle(PopUpPaint.second)
                 Spacer()
                 Button(intent: ChangeRepsIntent(-1)) { sign("minus") }.accessibilityLabel("Fewer reps")
                 Text("\(popUp.reps)").font(.system(size: 28, weight: .bold)).monospacedDigit().frame(minWidth: 36)
                     .accessibilityLabel("\(popUp.reps) reps")
                 Button(intent: ChangeRepsIntent(1)) { sign("plus") }.accessibilityLabel("More reps")
-                PopUpClock(popUp: popUp, isOver: isOver).frame(width: 52, alignment: .trailing)
             }
             .buttonStyle(.plain)
             HStack(spacing: 6) {
@@ -172,12 +175,12 @@ struct PopUpExpanded: View {
     }
 
     private func sign(_ name: String) -> some View {
-        Image(systemName: name).font(.system(size: 20, weight: .semibold)).frame(width: 52, height: 44)
+        Image(systemName: name).font(.system(size: 20, weight: .semibold)).frame(width: 64, height: 44)
             .background(PopUpPaint.button, in: .rect(cornerRadius: 13))
     }
 }
 
-private struct Pad<Intent: LiveActivityIntent>: View {
+private struct PopUpPad<Intent: LiveActivityIntent>: View {
     let title: String
     let intent: Intent
     let isGo: Bool

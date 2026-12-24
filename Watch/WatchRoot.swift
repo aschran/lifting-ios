@@ -32,9 +32,11 @@ struct WatchRoot: View {
                 FixScreen(fix: fix)
             } else if case .running(let running) = state.phase {
                 LiftingScreen(state: state, running: running, now: now)
+            } else if let reply = host.reply {
+                ReplyScreen(text: reply)
             } else if let done = justDone(state, now) {
                 DoneScreen(state: state, completion: done)
-            } else if !isResting(state), let question = host.model.verdict.machineQuestion {
+            } else if !isRestOver(state, now), let question = host.model.verdict.machineQuestion {
                 MachineScreen(question: question)
             } else {
                 switch state.phase {
@@ -56,12 +58,15 @@ struct WatchRoot: View {
         }
     }
 
-    private func isResting(_ state: WorkoutState) -> Bool { if case .rest = state.phase { true } else { false } }
+    /// A question still open when a rest ends gives way to the next set.
+    private func isRestOver(_ state: WorkoutState, _ now: Date) -> Bool {
+        if case .rest(let rest) = state.phase { rest.end <= now } else { false }
+    }
 
     /// For 15 seconds after an exercise's last set, unless Next was tapped.
     private func justDone(_ state: WorkoutState, _ now: Date) -> WorkoutState.Completion? {
         guard let done = state.completion, done.last != host.dismissed, state.set(done.last)?.performance != nil,
-              now.timeIntervalSince(done.at) < 15, state.lastResolved == done.last else { return nil }
+              now.timeIntervalSince(done.at) < WatchModel.doneTime, state.lastResolved == done.last else { return nil }
         return done
     }
 }
@@ -271,6 +276,21 @@ private struct MachineScreen: View {
             .accessibilityAdjustableAction { host.nextWeight = max(question.guess, weight + ($0 == .increment ? 5 : -5)) }
         WatchButton(title: "Save \(Exercise.number(weight))", place: .upper, isGo: true) { host.move { host.answer(question, weight) } }
         WatchButton(title: "Skip", place: .lower) { host.move { host.answer(question, nil) } }
+    }
+}
+
+private struct ReplyScreen: View {
+    @Environment(WatchHost.self) private var host
+    let text: String
+
+    var body: some View {
+        // One sentence on each line.
+        let lines = text.split(separator: ". ").map { $0.hasSuffix(".") ? String($0) : $0 + "." }
+        HeartRate()
+        ForEach(Array(lines.enumerated()), id: \.offset) { index, line in
+            Words(line, lines.count == 1 ? 18 : 20, .white, .bold).at(lines.count == 1 ? 110 : 96 + CGFloat(index) * 30, width: 176)
+        }
+        WatchButton(title: "Next ›", place: .lower, isGo: true) { host.move { host.closeReply() } }
     }
 }
 

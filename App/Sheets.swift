@@ -41,17 +41,20 @@ enum Sheet: Hashable {
 struct SheetView: View {
     @Environment(AppHost.self) private var host
     let sheet: Sheet
+    @State private var height: CGFloat = 420
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) { content }
                 .padding(.horizontal, 16).padding(.top, 18).padding(.bottom, 26)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
+        .overlay(alignment: .top) { Toast() }
         .scrollBounceBehavior(.basedOnSize)
         .size(16)
         .foregroundStyle(Paint.text)
-        .presentationDetents(isTall ? [.large] : [.medium, .large])
+        .presentationDetents(isTall ? [.large] : [.height(height), .large])
         .presentationBackground(Paint.background)
         .presentationDragIndicator(.visible)
         .preferredColorScheme(.light)
@@ -120,36 +123,37 @@ struct WeightPicker: View {
     @Binding var weight: Double
     var size: CGFloat = 46
     @State private var text = ""
-    @FocusState private var isTyping: Bool
+    @State private var isEditing = false
+    @FocusState private var hasKeyboard: Bool
 
     var body: some View {
         PlusMinus(noun: "weight", change: { step in
-            isTyping = false
+            isEditing = false
             weight = max(Finding.lightest(exercise), weight + Double(step) * Finding.step(exercise))
         }) {
-            if isTyping || !text.isEmpty {
+            if isEditing {
                 TextField("Weight", text: $text)
-                    .keyboardType(.decimalPad).multilineTextAlignment(.center).focused($isTyping)
+                    .keyboardType(.decimalPad).multilineTextAlignment(.center).focused($hasKeyboard)
                     .size(size, .bold).monospacedDigit()
-                    .onChange(of: text) {
-                        if let typed = Double(text.replacingOccurrences(of: ",", with: ".")), (0..<2000).contains(typed) { weight = typed }
-                    }
-                    .onChange(of: isTyping) { if !isTyping { text = "" } }
+                    .onAppear { hasKeyboard = true }
+                    .onChange(of: text) { if let typed = Exercise.typedWeight(text) { weight = typed } }
+                    .onChange(of: hasKeyboard) { if !hasKeyboard { isEditing = false } }
                     .toolbar {
                         ToolbarItemGroup(placement: .keyboard) {
-                            Spacer()
-                            Button("Done") { isTyping = false }
+                            if hasKeyboard {
+                                Spacer()
+                                Button("Done") { hasKeyboard = false }
+                            }
                         }
                     }
             } else {
                 Button {
                     text = weight == 0 ? "" : Exercise.number(weight)
-                    if text.isEmpty { text = " " }
-                    isTyping = true
+                    isEditing = true
                 } label: {
                     Text(weight == 0 && exercise.isBodyweight ? "Bodyweight" : exercise.shortLabel(weight))
                         .size(weight == 0 && exercise.isBodyweight ? 30 : size, .bold).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
-                        .frame(minHeight: 50)
+                        .frame(minWidth: 44, minHeight: 50)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("\(exercise.label(weight)). Type a weight")
@@ -232,11 +236,21 @@ struct SetEditor: View {
 
 struct NoteField: View {
     @Binding var note: String
+    @FocusState private var hasKeyboard: Bool
 
     var body: some View {
         Text("Note").size(16, .bold)
         TextField("Optional", text: $note, axis: .vertical)
             .lineLimit(3...8)
+            .focused($hasKeyboard)
+            .toolbar {
+                ToolbarItemGroup(placement: .keyboard) {
+                    if hasKeyboard {
+                        Spacer()
+                        Button("Done") { hasKeyboard = false }
+                    }
+                }
+            }
             .padding(11)
             .background(.white, in: .rect(cornerRadius: 12))
             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color(hex: 0xb9bfca), lineWidth: 1.5) }
@@ -263,7 +277,10 @@ private struct SetSheet: View {
             SheetTitle("\(exercise.title), set \(ref.number)")
             let saved = Draft(weight: set.performance?.weight ?? 0, reps: set.performance?.reps ?? 0,
                               repsLeft: set.performance?.repsLeft, note: set.note)
-            let now = Binding(get: { draft ?? saved }, set: { draft = $0 })
+            let now = Binding(get: { draft ?? saved }, set: {
+                draft = $0
+                host.typing = (state.id, ref, $0.note)
+            })
             if let done = set.performance {
                 SetEditor(exercise: exercise, weight: now.weight, reps: now.reps, repsLeft: now.repsLeft)
                 NoteField(note: now.note)
@@ -287,11 +304,13 @@ private struct SetSheet: View {
                 NoteField(note: now.note)
                 Pad("Save", look: .go) { saveNote(now.wrappedValue.note, old: set.note) }
             }
+            Color.clear.frame(height: 0).onDisappear { if host.phone.session != nil { host.typing = nil } }
         }
     }
 
     private func saveNote(_ note: String, old: String) {
         let note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        host.typing = nil
         if note != old { host.phone.perform(.noted(ref, note)) }
         host.sheet = nil
     }
@@ -514,7 +533,7 @@ private struct ShortSheet: View {
         let state = phone.session?.state ?? phone.preview, pace = Pace(phone.log.workouts)
         let cuts = state.cuts
         SheetTitle("Short on time")
-        Text("Done about \(pace.finish(state, now: now).formatted(date: .omitted, time: .shortened)) now").second()
+        Text("Done about \(pace.finish(state, now: now).clock) now").second()
         ForEach(Array(cuts.enumerated()), id: \.offset) { index, cut in
             Pad(name(cut.cut, state), detail: "Saves about \(pace.minutesSaved(state, skipping: cut.sets, now: now)) min",
                 look: index == 0 ? .go : .neutral) {
@@ -627,19 +646,12 @@ private struct BackEarlierSheet: View {
     }
 }
 
-extension AppHost {
-    func reportBack(daysAgo: Int) {
-        phone.reportBackPain(daysAgo: daysAgo)
-        sheet = .backAdvice
-    }
-}
-
 private struct BackAdviceSheet: View {
     @Environment(AppHost.self) private var host
 
     var body: some View {
         SheetTitle("Take it easy on your back")
-        ForEach(host.phone.backBreaks.breaks, id: \.0) { exercise, until in
+        ForEach(host.phone.backBreaks.breaks.filter { host.newBreaks.contains($0.0) }, id: \.0) { exercise, until in
             let isSquat = exercise == .squat
             Text("**This started soon after \(isSquat ? "squats" : "hip extensions"),** so do \(isSquat ? "belt squats" : "hip thrusts") for at least four weeks, until \(until.short).")
         }

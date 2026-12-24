@@ -139,7 +139,7 @@ struct CurrentCard: View {
             Text("RIR. Tapping saves.").second()
             HStack(spacing: 6) {
                 ForEach(0..<5) { left in
-                    Button { host.move { host.phone.log(repsLeft: left) } } label: { Text(repsLeftLabel(left)).size(20, .semibold) }
+                    Button { host.move { host.phone.log(repsLeft: left) } } label: { Text(repsLeftLabel(left)).size(20, .semibold).lineLimit(1).minimumScaleFactor(0.5).padding(.horizontal, -8) }
                         .buttonStyle(PadStyle(look: .inPanel, height: 54))
                         .overlay {
                             if left == line.now.repsLeft { RoundedRectangle(cornerRadius: 13).strokeBorder(Paint.blue, lineWidth: 3) }

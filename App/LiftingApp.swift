@@ -17,6 +17,7 @@ struct LiftingApp: App {
             }
             .environment(AppHost.shared)
             .preferredColorScheme(.light)
+            .onOpenURL { _ in AppHost.shared.showWorkout() }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { AppHost.shared.becameActive() }

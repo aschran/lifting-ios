@@ -14,6 +14,7 @@ struct PopUpWidget: Widget {
             PopUpLockScreen(popUp: context.state, isOver: context.isStale)
                 .activityBackgroundTint(PopUpPaint.back)
                 .activitySystemActionForegroundColor(.white)
+                .widgetURL(PopUpAttributes.link)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
@@ -28,6 +29,7 @@ struct PopUpWidget: Widget {
                 PopUpClock(popUp: context.state, isOver: context.isStale)
             }
             .keylineTint(PopUpPaint.go)
+            .widgetURL(PopUpAttributes.link)
         }
     }
 }

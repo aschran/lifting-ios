@@ -37,6 +37,8 @@ final class WatchHost {
     var fix: Fix?
     /// The number being turned to for a machine's next weight.
     var nextWeight: Double?
+    /// "Big jump. Stay at 110 for now.", for a few seconds after answering.
+    private(set) var reply: String?
 
     struct Fix: Equatable { var ref: SetRef; var reps: Int; var repsLeft: Int? }
 
@@ -81,6 +83,7 @@ final class WatchHost {
     func phoneStartedWorkout() {
         // The workout itself may arrive a moment later. Recording starts now, so buzzes work with the wrist down.
         expectingUntil = .now + 60
+        model.expectWorkout()
         recorder.start(at: .now)
         link.send(again: true)
         Task {
@@ -174,5 +177,18 @@ final class WatchHost {
     func answer(_ question: MachineQuestion, _ weight: Double?) {
         nextWeight = nil
         model.perform(.answeredNextWeight(question.exercise, above: question.above, guess: question.guess, real: weight))
+        guard weight != nil, let session = model.session else { return }
+        reply = session.reply(to: question, now: model.now())
+        model.screenChanged()
+        Task {
+            try? await Task.sleep(for: .seconds(4))
+            closeReply()
+        }
+    }
+
+    func closeReply() {
+        guard reply != nil else { return }
+        reply = nil
+        model.screenChanged()
     }
 }

@@ -30,7 +30,7 @@ struct PopUpGallery: View {
 extension Demo {
     func prepare(_ model: PhoneModel) {
         run(name)
-        if name.hasPrefix("first"), let step = Int(name.dropFirst(5)) { FirstLaunch.firstStep = step }
+        if name.hasPrefix("first"), let step = Int(name.dropFirst(5)) { UserDefaults.standard.set(step, forKey: "firstLaunchStep") }
     }
 
     var tab: Tab {

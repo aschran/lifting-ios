@@ -1,17 +1,15 @@
 import SwiftUI
+import UIKit
+import UserNotifications
 import WorkoutCore
 
 /// Four steps, each of which can be skipped.
 struct FirstLaunch: View {
     @Environment(AppHost.self) private var host
-    @State private var step: Int
+    /// Remembered, because getting the key means leaving the app.
+    @AppStorage("firstLaunchStep") private var step = 1
     @State private var healthAsked = false
-    @State private var notificationsAllowed = false
-
-    init() { _step = State(initialValue: Self.firstStep) }
-
-    /// Screenshots start further along.
-    @MainActor static var firstStep = 1
+    @State private var notifications = UNAuthorizationStatus.notDetermined
 
     var body: some View {
         ScrollView {
@@ -30,7 +28,7 @@ struct FirstLaunch: View {
         .task {
             guard !host.isDemo else { return }
             healthAsked = host.health.wasAsked
-            notificationsAllowed = await Notifier().isAllowed()
+            notifications = await host.notifier.status()
         }
     }
 
@@ -73,8 +71,16 @@ struct FirstLaunch: View {
         permission("Apple Health", "Saves each workout and reads your heart rate. It stays in Apple Health.", done: healthAsked ? "Asked ✓" : nil) {
             Task { healthAsked = await host.health.ask() }
         }
-        permission("Notifications", "Photo reminders, and “rest over” if your Watch isn't on.", done: notificationsAllowed ? "Done ✓" : nil) {
-            Task { notificationsAllowed = await Notifier().ask() }
+        permission("Notifications", "Photo reminders, and “rest over” if your Watch isn't on.", done: notifications == .authorized ? "Done ✓" : nil) {
+            if notifications == .denied, let settings = URL(string: UIApplication.openNotificationSettingsURLString) {
+                // iOS only asks once.
+                UIApplication.shared.open(settings)
+                return
+            }
+            Task {
+                _ = await host.notifier.ask()
+                notifications = await host.notifier.status()
+            }
         }
         VStack(alignment: .leading, spacing: 4) {
             Text("Your Watch").size(16, .bold)

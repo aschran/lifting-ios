@@ -14,10 +14,16 @@ struct WorkoutView: View {
                         if state.phase == .ended { EndedView(session: session, opened: $opened) } else { list(session) }
                     }
                     .page()
+                    .id("top")
                 }
                 .scrollIndicators(.hidden)
                 // Only when the set changes or on coming back, never while just reading.
-                .onChange(of: scrollKey(state)) { withAnimation { scroller.scrollTo("current") } }
+                .onChange(of: scrollKey(state)) {
+                    withAnimation {
+                        // The end starts with its questions, at the top.
+                        if state.phase == .ended { scroller.scrollTo("top", anchor: .top) } else { scroller.scrollTo("current") }
+                    }
+                }
                 .onAppear { scroller.scrollTo("current") }
             }
         }
@@ -42,7 +48,7 @@ struct WorkoutView: View {
                 Text(state.beginning.plan.letter.title).size(23, .bold).accessibilityAddTraits(.isHeader)
                 Spacer()
                 TimelineView(.everyMinute) { _ in
-                    Text("Done about \(Pace(phone.log.workouts).finish(state, now: phone.now()).formatted(date: .omitted, time: .shortened))")
+                    Text("Done about \(Pace(phone.log.workouts).finish(state, now: phone.now()).clock)")
                         .second()
                 }
             }

@@ -28,6 +28,15 @@ public struct PopUp: Codable, Hashable, Sendable {
     public var reps: Int
     /// The button with the outline.
     public var repsLeft: Int
+
+    public init(mode: Mode, title: String, target: String, saved: String, reps: Int, repsLeft: Int) {
+        self.mode = mode
+        self.title = title
+        self.target = target
+        self.saved = saved
+        self.reps = reps
+        self.repsLeft = repsLeft
+    }
 }
 
 extension PhoneModel {

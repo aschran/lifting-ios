@@ -20,17 +20,29 @@ final class Recorder: NSObject {
         return configuration
     }()
 
-    func start(at date: Date) {
+    func start(at date: Date) { open(newAt: date) }
+
+    /// After the system closed the app in the middle of a workout.
+    func recover() { open(newAt: nil) }
+
+    /// Goes on with a recording that is still running, or starts a new one.
+    private func open(newAt date: Date?) {
         guard session == nil, !isStarting, HKHealthStore.isHealthDataAvailable() else { return }
         isStarting = true
         Task {
             defer { isStarting = false }
+            if let old = try? await store.recoverActiveWorkoutSession() {
+                follow(old)
+                isRecording = true
+                started()
+                return
+            }
+            guard let date else { return }
             try? await store.requestAuthorization(
                 toShare: [HKObjectType.workoutType()],
                 read: [HKQuantityType(.heartRate), HKQuantityType(.activeEnergyBurned), HKObjectType.workoutType()])
-            guard session == nil, let new = try? HKWorkoutSession(healthStore: store, configuration: Self.configuration) else { return }
+            guard let new = try? HKWorkoutSession(healthStore: store, configuration: Self.configuration) else { return }
             follow(new)
-            builder?.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: Self.configuration)
             new.startActivity(with: date)
             do {
                 try await builder?.beginCollection(at: date)
@@ -47,14 +59,7 @@ final class Recorder: NSObject {
         builder = new.associatedWorkoutBuilder()
         new.delegate = self
         builder?.delegate = self
-    }
-
-    func recover() {
-        Task {
-            guard session == nil, let old = try? await store.recoverActiveWorkoutSession() else { return }
-            follow(old)
-            isRecording = true
-        }
+        builder?.dataSource = HKLiveWorkoutDataSource(healthStore: store, workoutConfiguration: Self.configuration)
     }
 
     func finish(discard: Bool) {

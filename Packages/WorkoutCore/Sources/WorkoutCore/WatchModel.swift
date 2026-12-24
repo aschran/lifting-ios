@@ -11,8 +11,9 @@ public final class WatchModel {
     public private(set) var verdict = Verdict(nil, now: .distantPast)
     /// "B: upper", for the screen shown between workouts.
     public private(set) var nextWorkout: String?
-    /// True after finishing, until the phone starts another workout.
-    public private(set) var justFinished = false
+    /// True after finishing, until another workout starts or the day ends.
+    public var justFinished: Bool { finishedOn == Stamp(now()).day }
+    private var finishedOn: CalendarDay?
     public var saveError = false
 
     /// The reps shown while logging, changed with the crown.
@@ -48,9 +49,9 @@ public final class WatchModel {
             .max { $0.state.beginning.time < $1.state.beginning.time }
             .flatMap { $0.state.finished == nil && !$0.state.isDeleted ? $0 : nil }
         if session != nil {
-            justFinished = false
+            finishedOn = nil
         } else if let was, let state = journals[was].flatMap(WorkoutState.init) {
-            justFinished = !state.isDeleted
+            finishedOn = state.isDeleted ? nil : Stamp(now()).day
         }
     }
 
@@ -81,7 +82,19 @@ public final class WatchModel {
     }
 
     /// Whether a button that moves the workout on should work. Not within a second of a screen change.
-    public func allowsTap() -> Bool { session.map { taps.allows($0.state, now: now()) } ?? true }
+    public func allowsTap() -> Bool {
+        guard let state = session?.state else { return true }
+        // "Bench done" also moves on by itself.
+        let movedOn = state.completion.map { now().timeIntervalSince($0.at + Self.doneTime) } ?? -1
+        return taps.allows(state, now: now()) && !(0..<TapGuard.pause).contains(movedOn)
+    }
+
+    /// How long "Bench done" shows.
+    public static let doneTime: TimeInterval = 15
+
+    /// The phone has started a workout that hasn't arrived yet.
+    public func expectWorkout() { finishedOn = nil }
+
     /// For screens that change without an event, such as Next.
     public func screenChanged() { taps.changed(now: now()) }
 

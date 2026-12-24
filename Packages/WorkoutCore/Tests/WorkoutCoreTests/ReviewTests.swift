@@ -309,3 +309,40 @@ import FoundationNetworking
         #expect(g.phone.log.workouts[0].doneCount == n)
     }
 }
+
+@MainActor @Suite struct ScreenHelpers {
+    @Test func typedWeights() {
+        #expect(Exercise.typedWeight(" 15") == 15)
+        #expect(Exercise.typedWeight("22,5") == 22.5)
+        #expect(Exercise.typedWeight("") == nil && Exercise.typedWeight("9999") == nil && Exercise.typedWeight("-5") == nil)
+    }
+
+    @Test func doingAnotherExerciseFirstEndsOneSetThenBack() throws {
+        let gym = try Gym()
+        gym.phone.start()
+        gym.act(.phone, .picked(.legCurl))
+        gym.act(.phone, .ordered(gym.state.order(doingFirst: Station([.facePull]))))
+        #expect(gym.state.current?.ref.slot == .facePull)
+    }
+
+    @Test func benchDoneMovingOnIsProtectedToo() throws {
+        let gym = try Gym()
+        gym.phone.start()
+        for _ in 1...4 { gym.lift(on: .watch) }
+        let done = try #require(gym.watch.session?.state.completion?.at)
+        gym.time = done + 14.5
+        #expect(gym.watch.allowsTap())
+        gym.time = done + 15.5
+        #expect(!gym.watch.allowsTap())
+        gym.time = done + 16
+        #expect(gym.watch.allowsTap())
+    }
+
+    @Test func finishedShowsOnlyThatDay() throws {
+        let gym = try Gym()
+        gym.workout(on: .watch)
+        #expect(gym.watch.justFinished)
+        gym.days(1)
+        #expect(!gym.watch.justFinished)
+    }
+}
