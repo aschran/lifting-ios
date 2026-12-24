@@ -182,7 +182,7 @@ private struct WeightSheet: View {
         if let state = host.phone.session?.state, let line = state[slot] {
             let exercise = line.exercise
             let hurt = hurting?.weight ?? line.weight
-            let start = hurting == nil ? line.weight : Finding.lighter(exercise, than: hurt)
+            let start = hurting == nil ? line.weight : min(line.weight, Finding.lighter(exercise, than: hurt))
             let new = weight ?? start
             SheetTitle("\(exercise.title) weight")
             WeightPicker(exercise: exercise, weight: Binding(get: { new }, set: { weight = $0 }))
@@ -296,9 +296,10 @@ private struct SetSheet: View {
                 SetEditor(exercise: exercise, weight: now.weight, reps: now.reps, repsLeft: now.repsLeft)
                 NoteField(note: now.note)
                 Pad("Save", look: .go) { save(now.wrappedValue, done, old: set.note) }
-                if line.pains.contains(where: { $0.exercise == exercise && ($0.weight ?? 0) <= done.weight }) {
-                    Text("You reported that this hurt.").second()
-                } else {
+                let reports = line.pains.filter { $0.exercise == exercise && ($0.weight ?? 0) <= done.weight }
+                if !reports.isEmpty { Text("You reported that this hurt.").second() }
+                // The lower back can still start to hurt after something else did.
+                if !reports.contains(where: { $0.place == .lowerBack }) {
                     Pad("It hurt") {
                         // What was changed here counts too.
                         save(now.wrappedValue, done, old: set.note)

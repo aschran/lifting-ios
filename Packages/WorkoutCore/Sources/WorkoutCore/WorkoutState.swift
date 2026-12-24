@@ -259,6 +259,11 @@ public struct WorkoutState: Equatable, Sendable {
             isLogging = true
         case .corrected(let ref, let weight, let reps, let repsLeft):
             guard var set = self[ref.slot]?.sets[ref.number]?.performance else { return }
+            // If it hurt at that weight, it really hurt at the lighter one.
+            for index in self[ref.slot]!.pains.indices
+            where self[ref.slot]!.pains[index].exercise == set.exercise && self[ref.slot]!.pains[index].weight == set.weight {
+                self[ref.slot]!.pains[index].weight = min(weight, set.weight)
+            }
             set.weight = weight
             set.reps = reps
             set.repsLeft = repsLeft
@@ -351,6 +356,7 @@ public struct WorkoutState: Equatable, Sendable {
         case .recordingInHealth: isRecordedByWatch = true
         }
 
+        spareTheBack()
         if event.action != .recordingInHealth { lastActivity = max(lastActivity, event.at) }
         if let running, self[running.ref.slot]?.isResolved(running.ref.number) ?? true { self.running = nil }
         if let pick, self[pick]?.isDone ?? true { self.pick = nil }
@@ -447,15 +453,19 @@ public struct WorkoutState: Equatable, Sendable {
             }
         default: break
         }
-        guard report.place == .lowerBack else { return }
-        // Squats and hip extensions still to come today give way to their replacements.
-        for other in lines where other.slot != slot && !other.isDone
-            && (other.exercise == .squat || other.exercise == .hipExtension) {
-            if other.plan.replacement != nil {
-                // A set in progress never changes its exercise.
-                if running?.ref.slot != other.slot { replace(other.slot) }
+    }
+
+    /// Once the lower back hurts, squats and hip extensions still to come today give way to their replacements.
+    /// A set in progress never changes its exercise, but the ones after it do. So do skipped sets that are done
+    /// after all.
+    private mutating func spareTheBack() {
+        guard lines.contains(where: { $0.pains.contains { $0.place == .lowerBack } }) else { return }
+        for line in lines where !line.isDone && running?.ref.slot != line.slot
+            && (line.exercise == .squat || line.exercise == .hipExtension) {
+            if line.plan.replacement != nil {
+                replace(line.slot)
             } else {
-                skip(other.unresolved.map { SetRef(other.slot, $0) }, .itHurts)
+                for number in line.unresolved { self[line.slot]!.sets[number] = SetState(outcome: .skipped(.itHurts)) }
             }
         }
     }

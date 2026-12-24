@@ -178,10 +178,12 @@ public struct TrainingLog: Equatable, Sendable {
         guard var workout = self[id], let old = workout[slot] else { return }
         var new = old
         change(&new)
+        let touched = Set((old.sets + new.sets).map(\.exercise))
+        let isSuperseded = new.rulesUse != nil || touched.contains { isSuperseded(workout, slot, $0) }
+        if !isSuperseded { new.correctPain(before: old) }
         new.settleAnswers(before: old)
         guard new != old else { return }
-        let touched = Set((old.sets + new.sets).map(\.exercise))
-        if new.rulesUse == nil, touched.contains(where: { isSuperseded(workout, slot, $0) }) {
+        if new.rulesUse == nil, isSuperseded {
             new.rulesUse = .init(sets: old.sets, lighterWeight: old.lighterWeight, changedWeight: old.changedWeight)
         }
         workout[slot] = new
@@ -200,6 +202,14 @@ public struct TrainingLog: Equatable, Sendable {
 }
 
 extension ExerciseRecord {
+    /// If a set that was corrected had the weight that hurt, it really hurt at the lighter one.
+    fileprivate mutating func correctPain(before old: ExerciseRecord) {
+        for set in old.sets {
+            guard let was = set.weight, let now = sets.first(where: { $0.number == set.number })?.weight, now < was else { continue }
+            for index in pain.indices where pain[index].exercise == set.exercise && pain[index].weight == was { pain[index].weight = now }
+        }
+    }
+
     /// After sets change, answers that no longer apply go away, and new differences get the usual answer.
     /// - Parameter old: before the sets changed.
     mutating func settleAnswers(before old: ExerciseRecord) {

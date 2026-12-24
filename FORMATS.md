@@ -42,7 +42,7 @@ The app reads it whenever it connects until the first workout is saved, and then
 - `planned` is what the app recommended before the workout, and why. No `weight` means it had to be found.
 - `repsLeft`: 4 means 4 or more. A missing `start` means the set was logged without tapping Start.
 - `skipped` gives the reason. `bonus` marks optional sets.
-- `pain`: where, what was done about it (`wentLighter`, `shorterRange`, `switched` or `stopped`) and the weight that hurt. `lighterWeight` says whether a lighter one felt fine.
+- `pain`: where, what was done about it (`wentLighter`, `shorterRange`, `switched` or `stopped`, or `afterwards` if it was reported when the exercise was already over) and the weight that hurt. `lighterWeight` says whether a lighter one felt fine.
 - `changedWeight`: another weight than planned was used. `nextTime` is `backToPlan`, `keep` or `notAvailable`.
 - `nextWeights`: what a machine's next weight turned out to be.
 - `skipFourthSetsSince`: only if that question was answered on a later day.
