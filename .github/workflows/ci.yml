@@ -32,7 +32,7 @@ jobs:
     needs: test
     if: needs.test.outputs.needs-mac == 'true'
     runs-on: xcode-27
-    timeout-minutes: 165
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -90,6 +90,12 @@ jobs:
           path: build/screenshots
           retention-days: 30
       # Last, because the Mac may not manage everything.
+      - name: Test the pop-up
+        if: ${{ !cancelled() && steps.phone.outcome == 'success' }}
+        run: scripts/screenshots.sh popup
+        env:
+          MINUTES: 25
+        timeout-minutes: 28
       - name: Photograph the phone with large text
         if: ${{ !cancelled() && steps.phone.outcome == 'success' }}
         run: scripts/screenshots.sh large
@@ -102,6 +108,8 @@ jobs:
         with:
           name: screenshots-large
           path: |
+            build/screenshots/popup
+            build/screenshots/popup.log
             build/screenshots/large
             build/screenshots/report.txt
           retention-days: 30

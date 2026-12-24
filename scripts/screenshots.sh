@@ -1,6 +1,7 @@
 #!/bin/bash
-# screenshots.sh build|start|phone|tests|watch|large
+# screenshots.sh build|start|phone|tests|watch|popup|large
 #   build: both apps for the simulator. start: starts the phone simulator. phone, watch: a picture of every screen. tests: taps through the phone.
+#   popup: the test of the pop-up at the top of the phone.
 #   large: some phone screens with the largest ordinary text.
 # Separate steps, so that one that hangs doesn't hide what the others found. All data is made up.
 set -euo pipefail
@@ -55,19 +56,65 @@ settle() { # longest wait in quarter minutes
   say "Settled"
 }
 
-boot() { # udid, app, bundle id
+# Background services of the simulator that the app doesn't use. With them, the simulator overloads this Mac for good:
+# https://github.com/actions/runner-images/issues/15553. Only read when the simulator starts.
+# Never add what the app needs: health, Siri's linkd (buttons of the pop-up), WatchConnectivity, testing, installing.
+UNUSED="PosterBoard contacts.postersyncd apsd mediaanalysisd mediaanalysisd.service photoanalysisd assetsd.nebulad cloudphotod
+  medialibraryd itunescloudd triald modelcatalogd modelmanagerd assistantd assistant_cdmd siriactionsd siriinferenced siriknowledged
+  sirittsd corespeechd intelligenceplatformd intelligenceflowd intelligencecontextd intelligencetasksd knowledgeconstructiond
+  generativeexperiencesd textunderstandingd spotlightknowledged spotlightknowledged.updater searchd hybridsearchd
+  corespotlightservice suggestd parsecd biomesyncd voicebankingd translationd tipsd peopled remindd calaccessd
+  dataaccess.dataaccessd email.maild icloudmailagent newsd homed homeeventsd weatherd findmy.findmylocated Maps.mapssyncd navd
+  routined WebBookmarks.webbookmarksd SafariBookmarksSyncAgent gamed passd financed carkitd avatarsd sociallayerd geoanalyticsd
+  amsengagementd ap.promotedcontentd ap.adprivacyd appstored ScreenTimeAgent ScreenTimeSettingsAgent FamilyControlsAgent
+  familycircled fitcore fitnesscoachingd fitnessintelligenced activityawardsd activitysharingd diagnosticextensionsd
+  managedassetsd rapportd cloudd"
+# Draws every widget of the phone after a first start, and the pop-up.
+WIDGETS="chronod liveactivitiesd"
+
+quiet() { # udid, services...
+  local id=$1 folder service; shift
+  # The place isn't documented, and reports name these two.
+  for folder in "/private/var/tmp/com.apple.CoreSimulator.SimDevice.$id" \
+    "$HOME/Library/Developer/CoreSimulator/Devices/$id/data/var/db/com.apple.xpc.launchd"; do
+    mkdir -p "$folder" || continue
+    {
+      echo '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>'
+      for service in "$@"; do echo "<key>com.apple.$service</key><true/>"; done
+      echo '</dict></plist>'
+    } >"$folder/disabled.plist"
+    plutil -lint -s "$folder/disabled.plist" || true
+  done
+}
+
+# Stops those that run anyway.
+hush() { # udid, services...
+  local id=$1 running service count=0; shift
+  running=$(limit 60 xcrun simctl spawn "$id" launchctl list | awk '$1 != "-" {print $3}') || { say "No list of services"; return 0; }
+  for service in "$@"; do
+    grep -qx "com.apple.$service" <<<"$running" || continue
+    limit 20 xcrun simctl spawn "$id" launchctl bootout "system/com.apple.$service" >/dev/null 2>&1 || true
+    count=$((count + 1))
+  done
+  say "$(wc -l <<<"$running" | tr -d ' ') services ran, of which $count unused ones"
+}
+
+boot() { # udid, app, bundle id, unused services...
+  local id=$1 app=$2 bundle=$3; shift 3
   # This Mac is too small for two simulators at once.
   limit 90 xcrun simctl shutdown all || true
+  quiet "$id" "$@"
   say "Starting the simulator"
-  limit 480 xcrun simctl bootstatus "$1" -b >/dev/null || { say "Didn't start"; busy 15; exit 1; }
+  limit 480 xcrun simctl bootstatus "$id" -b >/dev/null || { say "Didn't start"; busy 15; exit 1; }
+  hush "$id" "$@"
   settle 40
   # On a slow day everything after this takes hours and gives nothing. Better to stop now.
   sysctl -n vm.loadavg | awk '{exit !($2 < 25)}' || { say "This Mac is overloaded"; busy 25; exit 1; }
-  limit 240 xcrun simctl install "$1" "$2" || limit 240 xcrun simctl install "$1" "$2" || { say "Didn't install"; busy 15; exit 1; }
+  limit 240 xcrun simctl install "$id" "$app" || limit 240 xcrun simctl install "$id" "$app" || { say "Didn't install"; busy 15; exit 1; }
   say "Installed"
   settle 8
   # The first start of an app can take minutes here. After that, it takes seconds.
-  limit 240 xcrun simctl launch "$1" "$3" -demo first1 >/dev/null || say "The first start took too long"
+  limit 240 xcrun simctl launch "$id" "$bundle" -demo first1 >/dev/null || say "The first start took too long"
   sleep 5
 }
 
@@ -104,6 +151,16 @@ shoot() { # udid, bundle id, folder, prefix, screens
   limit 30 xcrun simctl terminate "$id" "$bundle" || true
 }
 
+POPUP_TEST=LiftingUITests/WorkoutUITests/testTheTimerPopUp
+run_tests() { # name, which tests
+  rm -rf /tmp/lifting-shots; mkdir -p /tmp/lifting-shots # simulated apps can write here
+  limit $((DEADLINE - SECONDS - 60)) xcodebuild test-without-building -project Lifting.xcodeproj -scheme Lifting -destination "id=$phone" \
+    -derivedDataPath "$DERIVED" -parallel-testing-enabled NO -test-timeouts-enabled YES "$2" \
+    -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 400 >"$OUT/$1.log" 2>&1 || failed=1
+  cp -R /tmp/lifting-shots "$OUT/$1"
+  grep -E "error:|Test Case .*(passed|failed)|\*\* TEST" "$OUT/$1.log" || tail -30 "$OUT/$1.log"
+}
+
 # Kept with the pictures, because the log of a job that dies is lost.
 exec > >(tee -a "$OUT/report.txt") 2>&1
 DEADLINE=$((${MINUTES:-30} * 60))
@@ -122,28 +179,33 @@ build)
   xcodebuild build -scheme LiftingWatch -destination "id=$watch" "${common[@]}" || failed=1
   say "Watch app built"
   ;;
-start) boot "$phone" "$DERIVED/Build/Products/Debug-iphonesimulator/Lifting.app" com.schran.lifting ;;
+start)
+  # Nothing else on this Mac needs its search index.
+  sudo -n mdutil -a -i off >/dev/null 2>&1 || true
+  # shellcheck disable=SC2086
+  boot "$phone" "$DERIVED/Build/Products/Debug-iphonesimulator/Lifting.app" com.schran.lifting $UNUSED $WIDGETS
+  ;;
 phone)
   # shellcheck disable=SC2086
   shoot "$phone" com.schran.lifting "$OUT/phone" "" $PHONE_SCREENS
   ;;
-tests)
-  rm -rf /tmp/lifting-shots; mkdir -p /tmp/lifting-shots # simulated apps can write here
-  limit $((DEADLINE - 60)) xcodebuild test-without-building -project Lifting.xcodeproj -scheme Lifting -destination "id=$phone" \
-    -derivedDataPath "$DERIVED" -parallel-testing-enabled NO -test-timeouts-enabled YES \
-    -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 400 >"$OUT/tests.log" 2>&1 || failed=1
-  cp -R /tmp/lifting-shots "$OUT/tests"
-  grep -E "error:|Test Case .*(passed|failed)|\*\* TEST" "$OUT/tests.log" || tail -30 "$OUT/tests.log"
+tests) run_tests tests "-skip-testing:$POPUP_TEST" ;;
+popup)
+  # The pop-up needs the service that also draws all widgets, so it goes on its own.
+  # shellcheck disable=SC2086
+  boot "$phone" "$DERIVED/Build/Products/Debug-iphonesimulator/Lifting.app" com.schran.lifting $UNUSED
+  run_tests popup "-only-testing:$POPUP_TEST"
   ;;
 large)
-  boot "$phone" "$DERIVED/Build/Products/Debug-iphonesimulator/Lifting.app" com.schran.lifting
+  # shellcheck disable=SC2086
+  boot "$phone" "$DERIVED/Build/Products/Debug-iphonesimulator/Lifting.app" com.schran.lifting $UNUSED $WIDGETS
   limit 60 xcrun simctl ui "$phone" content_size extra-extra-extra-large
   # shellcheck disable=SC2086
   shoot "$phone" com.schran.lifting "$OUT/large" "" $LARGE_SCREENS
   ;;
 watch)
-  boot "$watch" "$DERIVED/Build/Products/Debug-watchsimulator/LiftingWatch.app" com.schran.lifting.watchkitapp
   # shellcheck disable=SC2086
+  boot "$watch" "$DERIVED/Build/Products/Debug-watchsimulator/LiftingWatch.app" com.schran.lifting.watchkitapp $UNUSED $WIDGETS
   shoot "$watch" com.schran.lifting.watchkitapp "$OUT/watch" watch- $WATCH_SCREENS
   ;;
 esac
