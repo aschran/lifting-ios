@@ -32,7 +32,7 @@ jobs:
     needs: test
     if: needs.test.outputs.needs-mac == 'true'
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -40,8 +40,23 @@ jobs:
       - run: xcodebuild -version
       - name: Generate the Xcode project
         run: scripts/generate-project.sh
-      - name: Build both apps and take screenshots
-        run: scripts/screenshots.sh build/screenshots
+      - name: Build both apps
+        id: apps
+        run: scripts/screenshots.sh build
+        timeout-minutes: 25
+      # Each of these runs even if another one failed.
+      - name: Photograph the phone's screens
+        if: ${{ !cancelled() && steps.apps.outcome == 'success' }}
+        run: scripts/screenshots.sh phone
+        timeout-minutes: 15
+      - name: Tap through the phone's screens
+        if: ${{ !cancelled() && steps.apps.outcome == 'success' }}
+        run: scripts/screenshots.sh tests
+        timeout-minutes: 15
+      - name: Photograph the Watch's screens
+        if: ${{ !cancelled() && steps.apps.outcome == 'success' }}
+        run: scripts/screenshots.sh watch
+        timeout-minutes: 15
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always() # the pictures help most when something failed
         with:

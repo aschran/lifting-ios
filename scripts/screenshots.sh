@@ -1,8 +1,9 @@
 #!/bin/bash
-# Builds both apps for the simulator, tests the phone's screens, and saves a picture of every screen.
-# All data in them is made up.
+# screenshots.sh build|phone|tests|watch
+#   build: both apps for the simulator. phone, watch: a picture of every screen. tests: taps through the phone.
+# Separate steps, so that one that hangs doesn't hide what the others found. All data is made up.
 set -euo pipefail
-OUT="${1:-build/screenshots}"
+OUT=build/screenshots
 DERIVED=build/simulator
 mkdir -p "$OUT/phone" "$OUT/watch"
 
@@ -29,16 +30,30 @@ pick() { # sdk, runtime platform, device name pattern
     puts best[2]' "$sdk" "$2" "$3"
 }
 
+# Simulator commands sometimes hang for ever.
+limit() { local seconds=$1; shift; perl -e 'alarm shift; exec @ARGV or die' "$seconds" "$@"; }
+say() { echo "$(date -u +%H:%M:%S) $*"; }
+
+boot() { # udid, app
+  say "Starting the simulator"
+  limit 300 xcrun simctl bootstatus "$1" -b >/dev/null
+  limit 120 xcrun simctl install "$1" "$2"
+  say "Installed"
+}
+
 shoot() { # udid, bundle id, folder, prefix, screens
-  local id=$1 bundle=$2 folder=$3 prefix=$4; shift 4
+  local id=$1 bundle=$2 folder=$3 prefix=$4 pid cpu; shift 4
   for screen in "$@"; do
-    xcrun simctl launch --terminate-running-process "$id" "$bundle" -demo "$prefix$screen" >/dev/null
+    pid=$(limit 40 xcrun simctl launch --terminate-running-process "$id" "$bundle" -demo "$prefix$screen" | awk '{print $NF}') \
+      || { say "$screen didn't start"; failed=1; continue; }
     sleep 4
-    xcrun simctl io "$id" screenshot --type=jpeg "$folder/$screen.jpg" 2>/dev/null
-    # A crashed app would leave the home screen in the picture, so check it is still running.
-    # Read the whole list first: with pipefail, `grep -q` closing the pipe early looks like a failure.
-    local running; running=$(xcrun simctl spawn "$id" launchctl list)
-    grep -q "$bundle" <<<"$running" || { echo "$bundle crashed on $screen"; failed=1; }
+    limit 30 xcrun simctl io "$id" screenshot --type=jpeg "$folder/$screen.jpg" >/dev/null 2>&1 || { say "No picture of $screen"; failed=1; }
+    # Simulated apps are ordinary processes of this Mac. A screen at rest should hardly use the processor.
+    if cpu=$(ps -o %cpu= -p "$pid"); then
+      say "$screen (processor ${cpu// /}%)"
+    else
+      say "$screen CRASHED"; failed=1
+    fi
   done
 }
 
@@ -46,25 +61,31 @@ failed=0
 phone=$(pick iphonesimulator iOS '^iPhone \d+ Pro$')
 watch=$(pick watchsimulator watchOS '^Apple Watch Series \d+ \(46mm\)$')
 
-# Both builds first, so that one run shows every compile error.
-xcodebuild build-for-testing -quiet -project Lifting.xcodeproj -scheme Lifting -destination "id=$phone" -derivedDataPath "$DERIVED" \
-  -IDEBuildingContinueBuildingAfterErrors=YES ONLY_ACTIVE_ARCH=YES || failed=1
-xcodebuild build -quiet -project Lifting.xcodeproj -scheme LiftingWatch -destination "id=$watch" -derivedDataPath "$DERIVED" \
-  -IDEBuildingContinueBuildingAfterErrors=YES ONLY_ACTIVE_ARCH=YES || failed=1
-[ $failed = 0 ] || exit 1
-
-xcrun simctl bootstatus "$phone" -b >/dev/null
-xcrun simctl install "$phone" "$DERIVED/Build/Products/Debug-iphonesimulator/Lifting.app"
-# shellcheck disable=SC2086
-shoot "$phone" com.schran.lifting "$OUT/phone" "" $PHONE_SCREENS
-if ! xcodebuild test-without-building -project Lifting.xcodeproj -scheme Lifting -destination "id=$phone" \
-  -derivedDataPath "$DERIVED" -parallel-testing-enabled NO >build/tests.log 2>&1; then failed=1; fi
-grep -E "error:|Test Case .*(passed|failed)|\*\* TEST" build/tests.log || tail -30 build/tests.log
-xcrun simctl shutdown "$phone"
-
-xcrun simctl bootstatus "$watch" -b >/dev/null
-xcrun simctl install "$watch" "$DERIVED/Build/Products/Debug-watchsimulator/LiftingWatch.app"
-# shellcheck disable=SC2086
-shoot "$watch" com.schran.lifting.watchkitapp "$OUT/watch" watch- $WATCH_SCREENS
-xcrun simctl shutdown "$watch"
+case "$1" in
+build)
+  # Both, so that one run shows every compile error.
+  common=(-quiet -project Lifting.xcodeproj -derivedDataPath "$DERIVED" -IDEBuildingContinueBuildingAfterErrors=YES ONLY_ACTIVE_ARCH=YES)
+  xcodebuild build-for-testing -scheme Lifting -destination "id=$phone" "${common[@]}" || failed=1
+  say "Phone app built"
+  xcodebuild build -scheme LiftingWatch -destination "id=$watch" "${common[@]}" || failed=1
+  say "Watch app built"
+  ;;
+phone)
+  boot "$phone" "$DERIVED/Build/Products/Debug-iphonesimulator/Lifting.app"
+  # shellcheck disable=SC2086
+  shoot "$phone" com.schran.lifting "$OUT/phone" "" $PHONE_SCREENS
+  ;;
+tests)
+  xcodebuild test-without-building -project Lifting.xcodeproj -scheme Lifting -destination "id=$phone" \
+    -derivedDataPath "$DERIVED" -parallel-testing-enabled NO -test-timeouts-enabled YES \
+    -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 180 >"$OUT/tests.log" 2>&1 || failed=1
+  grep -E "error:|Test Case .*(passed|failed)|\*\* TEST" "$OUT/tests.log" || tail -30 "$OUT/tests.log"
+  limit 60 xcrun simctl shutdown "$phone" || true
+  ;;
+watch)
+  boot "$watch" "$DERIVED/Build/Products/Debug-watchsimulator/LiftingWatch.app"
+  # shellcheck disable=SC2086
+  shoot "$watch" com.schran.lifting.watchkitapp "$OUT/watch" watch- $WATCH_SCREENS
+  ;;
+esac
 exit $failed
