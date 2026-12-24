@@ -5,12 +5,20 @@ enum SkipWhat: Hashable {
     case one(SetRef), rest(Slot), everything
 }
 
+/// Pain that is being reported, and the weight that hurt.
+struct Hurting: Hashable {
+    var place: Pain.Place
+    var weight: Double
+}
+
 /// Everything that slides up from the bottom.
 enum Sheet: Hashable {
-    case weight(Slot, hurting: Pain.Place?)
+    case weight(Slot, hurting: Hurting?)
     case set(SetRef)
     case station(Station)
-    case wrong, hurts, busy, skip, shortOnTime, end, delete
+    /// About the current exercise, or about a finished set.
+    case hurts(SetRef?)
+    case wrong, busy, skip, shortOnTime, end, delete
     case why(SkipWhat)
     case otherWeight(MachineQuestion)
     // Outside a workout
@@ -31,7 +39,8 @@ enum Sheet: Hashable {
 
     var isAboutCurrentExercise: Bool {
         switch self {
-        case .station, .wrong, .hurts, .busy, .skip, .end, .why: true
+        case .station, .wrong, .busy, .skip, .end, .why: true
+        case .hurts(let ref): ref == nil
         case .weight(_, let hurting): hurting != nil
         default: false
         }
@@ -73,7 +82,8 @@ struct SheetView: View {
         case .set(let ref): SetSheet(ref: ref)
         case .station(let station): StationSheet(station: station)
         case .wrong: WrongSheet()
-        case .hurts: HurtsSheet()
+        case .hurts(let ref):
+            if let ref, let state = host.phone.session?.state, !state.canStillChange(ref) { HurtAfterwardsSheet(ref: ref) } else { HurtsSheet(ref: ref) }
         case .busy: BusySheet()
         case .skip: SkipSheet()
         case .why(let what): WhySheet(what: what)
@@ -165,13 +175,13 @@ struct WeightPicker: View {
 private struct WeightSheet: View {
     @Environment(AppHost.self) private var host
     let slot: Slot
-    let hurting: Pain.Place?
+    let hurting: Hurting?
     @State private var weight: Double?
 
     var body: some View {
         if let state = host.phone.session?.state, let line = state[slot] {
             let exercise = line.exercise
-            let hurt = state.weightThatHurts(slot)
+            let hurt = hurting?.weight ?? line.weight
             let start = hurting == nil ? line.weight : Finding.lighter(exercise, than: hurt)
             let new = weight ?? start
             SheetTitle("\(exercise.title) weight")
@@ -184,7 +194,7 @@ private struct WeightSheet: View {
             }
             Pad.big("Use \(exercise.shortLabel(new)) for \(sets(line))") {
                 if let hurting {
-                    host.phone.perform(.hurt(slot, exercise, hurting, .wentLighter, weight: hurt))
+                    host.phone.perform(.hurt(slot, exercise, hurting.place, .wentLighter, weight: hurt))
                 }
                 host.phone.perform(.changedWeight(slot, new))
                 host.sheet = nil
@@ -285,12 +295,15 @@ private struct SetSheet: View {
             if let done = set.performance {
                 SetEditor(exercise: exercise, weight: now.weight, reps: now.reps, repsLeft: now.repsLeft)
                 NoteField(note: now.note)
-                Pad("Save", look: .go) {
-                    let new = now.wrappedValue
-                    if new.weight != done.weight || new.reps != done.reps || new.repsLeft != done.repsLeft {
-                        host.phone.perform(.corrected(ref, weight: new.weight, reps: new.reps, repsLeft: new.repsLeft))
+                Pad("Save", look: .go) { save(now.wrappedValue, done, old: set.note) }
+                if line.pains.contains(where: { $0.exercise == exercise && ($0.weight ?? 0) <= done.weight }) {
+                    Text("You reported that this hurt.").second()
+                } else {
+                    Pad("It hurt") {
+                        // What was changed here counts too.
+                        save(now.wrappedValue, done, old: set.note)
+                        host.sheet = .hurts(ref)
                     }
-                    saveNote(new.note, old: set.note)
                 }
             } else if let why = set.skipReason {
                 Text("Skipped: \(why.label.lowercased())").second()
@@ -307,6 +320,13 @@ private struct SetSheet: View {
             }
             Color.clear.frame(height: 0).onDisappear { if host.phone.session != nil { host.typing = nil } }
         }
+    }
+
+    private func save(_ new: Draft, _ done: Performance, old note: String) {
+        if new.weight != done.weight || new.reps != done.reps || new.repsLeft != done.repsLeft {
+            host.phone.perform(.corrected(ref, weight: new.weight, reps: new.reps, repsLeft: new.repsLeft))
+        }
+        saveNote(new.note, old: note)
     }
 
     private func saveNote(_ note: String, old: String) {
@@ -367,7 +387,7 @@ private struct WrongSheet: View {
 
     var body: some View {
         SheetTitle("What's going on?")
-        Pad("It hurts") { host.sheet = .hurts }
+        Pad("It hurts") { host.sheet = .hurts(nil) }
         Pad("Equipment is busy") { host.sheet = .busy }
         Pad("Skip something") { host.sheet = .skip }
         Pad("I'm short on time") { host.sheet = .shortOnTime }
@@ -379,10 +399,12 @@ private struct WrongSheet: View {
 /// second choice.
 private struct HurtsSheet: View {
     @Environment(AppHost.self) private var host
+    /// The finished set that hurt, if it was reported there.
+    let ref: SetRef?
     @State private var place: Pain.Place?
 
     var body: some View {
-        if let state = host.phone.session?.state, let current = state.current, let line = state[current.ref.slot] {
+        if let state = host.phone.session?.state, let slot = ref?.slot ?? state.current?.ref.slot, let line = state[slot] {
             let exercise = line.exercise
             SheetTitle("\(exercise.title) \(exercise.isPlural ? "hurt" : "hurts")")
             Text("Where?").size(16, .bold)
@@ -398,7 +420,7 @@ private struct HurtsSheet: View {
                 } else {
                     Text("What do you want to do?").size(16, .bold)
                     if !(exercise.isBodyweight && line.weight == 0) {
-                        Pad("Go lighter", detail: "Then pick a weight") { host.sheet = .weight(line.slot, hurting: place) }
+                        Pad("Go lighter", detail: "Then pick a weight") { host.sheet = .weight(line.slot, hurting: Hurting(place: place, weight: weight(line))) }
                     }
                     Pad("Use a shorter range", detail: "Same weight") {
                         hurt(line, place, .shorterRange)
@@ -421,7 +443,7 @@ private struct HurtsSheet: View {
             Pad("Switch to \(name)", detail: label(replacement), look: .go) { change(line, .lowerBack) }
             Pad("They hurt too, skip them") {
                 host.sheet = nil
-                host.phone.perform(.hurt(line.slot, line.exercise, .lowerBack, .switched, weight: state.weightThatHurts(line.slot)))
+                host.phone.perform(.hurt(line.slot, line.exercise, .lowerBack, .switched, weight: weight(line)))
                 host.phone.perform(.hurt(line.slot, replacement.exercise, .lowerBack, .stopped, weight: replacement.weight))
             }
         } else {
@@ -447,8 +469,36 @@ private struct HurtsSheet: View {
     }
 
     private func hurt(_ line: WorkoutState.Line, _ place: Pain.Place, _ response: PainResponse) {
+        let weight = weight(line)
         host.sheet = nil
-        host.phone.perform(.hurt(line.slot, line.exercise, place, response, weight: host.phone.session?.state.weightThatHurts(line.slot) ?? line.weight))
+        host.phone.perform(.hurt(line.slot, line.exercise, place, response, weight: weight))
+    }
+
+    private func weight(_ line: WorkoutState.Line) -> Double {
+        let state = host.phone.session?.state
+        return ref.flatMap { state?.set($0)?.performance?.weight } ?? state?.weightThatHurts(line.slot) ?? line.weight
+    }
+}
+
+/// For a finished set of an exercise that is over, so there is nothing left to decide today.
+private struct HurtAfterwardsSheet: View {
+    @Environment(AppHost.self) private var host
+    let ref: SetRef
+    @State private var place: Pain.Place?
+
+    var body: some View {
+        if let done = host.phone.session?.state.set(ref)?.performance {
+            SheetTitle("\(done.exercise.title) hurt")
+            Text("Where?").size(16, .bold)
+            Choices(options: [(Pain.Place.lowerBack, "Lower back"), (.elsewhere, "Somewhere else")], selected: place) { place = $0 }
+            Pad("Save", look: .go) {
+                guard let place else { return }
+                host.sheet = nil
+                host.phone.perform(.hurt(ref.slot, done.exercise, place, .afterwards, weight: done.weight))
+                host.say("Noted. It counts for next time.")
+            }
+            .disabled(place == nil)
+        }
     }
 }
 
@@ -512,7 +562,7 @@ private struct WhySheet: View {
 
     private func skip(_ reason: SkipReason) {
         if reason == .itHurts {
-            host.sheet = .hurts
+            host.sheet = .hurts(nil)
             return
         }
         host.sheet = nil

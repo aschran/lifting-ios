@@ -66,7 +66,11 @@ public struct Performance: Equatable, Codable, Sendable {
     }
 }
 
-public enum PainResponse: String, Codable, Sendable { case wentLighter, shorterRange, switched, stopped }
+public enum PainResponse: String, Codable, Sendable {
+    case wentLighter, shorterRange, switched, stopped
+    /// Reported on a finished set, when that exercise was already over.
+    case afterwards
+}
 
 public struct Beginning: Equatable, Codable, Sendable {
     public var plan: WorkoutPlan

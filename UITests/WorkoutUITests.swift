@@ -21,6 +21,13 @@ final class WorkoutUITests: XCTestCase {
         (same.last { $0.isHittable } ?? same[0]).tap()
     }
 
+    private func tapFirst(_ app: XCUIApplication, startingWith name: String, file: StaticString = #filePath, line: UInt = #line) {
+        let button = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 10), "No button \(name)", file: file, line: line)
+        Thread.sleep(forTimeInterval: 1.1)
+        button.tap()
+    }
+
     private func sees(_ app: XCUIApplication, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
         let found = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
         XCTAssertTrue(found.waitForExistence(timeout: 10), "Can't see \(text)", file: file, line: line)
@@ -64,6 +71,18 @@ final class WorkoutUITests: XCTestCase {
         tap(app, "Stop bench for today")
         sees(app, "Row")
         XCTAssertTrue(app.buttons["start-set"].waitForExistence(timeout: 10))
+    }
+
+    func testReportingPainInAnExercisesLastSet() {
+        let app = launch("last")
+        tapFirst(app, startingWith: "✓ Bench")
+        tapFirst(app, startingWith: "Set 4")
+        tap(app, "It hurt")
+        tap(app, "Somewhere else")
+        tap(app, "Save")
+        XCTAssertTrue(app.buttons["start-set"].waitForExistence(timeout: 10))
+        tapFirst(app, startingWith: "Set 4")
+        sees(app, "You reported that this hurt.")
     }
 
     func testANoteSurvivesTheTimer() {

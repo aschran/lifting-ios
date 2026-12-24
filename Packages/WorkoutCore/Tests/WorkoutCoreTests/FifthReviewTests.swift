@@ -94,6 +94,41 @@ private func without(_ keys: [(Slot, Exercise)]) -> Settings { var x = invented;
             g.phone.finish(); g.days(7) }
         #expect(firsts[1] >= 35)
     }
+
+    // The last bench set hurts. By then "It hurts" is about the row, so it is reported on the set.
+    @Test func painInTheLastSetCounts() throws {
+        let g = try Gym(); g.skipTo(.b); g.workout(); g.days(7); g.skipTo(.b); g.phone.start(); g.until(.row)
+        let set = SetRef(.benchB, 4)
+        #expect(!g.state.canStillChange(set))
+        g.act(.phone, .hurt(.benchB, .bench, .elsewhere, .afterwards, weight: g.state.set(set)!.performance!.weight))
+        #expect(g.state.current?.ref.slot == .row)
+        #expect(g.state.lastResolved == set)
+        g.rest()
+        #expect(g.phone.session!.questions(now: g.time).isEmpty)
+        g.phone.finish()
+        #expect(g.phone.plan(for: .benchB, .bench).weight! < 185)
+        #expect(g.phone.plan(for: .benchD, .bench).weight! <= 170)
+    }
+
+    // Also on the end screen. The bonus set of the same exercise is no longer offered.
+    @Test func painReportedAtTheEnd() throws {
+        let g = try Gym(); g.skipTo(.d); g.phone.start(); while g.state.phase != .ended { g.lift() }
+        #expect(g.state.bonusOffer != nil)
+        g.act(.phone, .hurt(.lateralRaise, .lateralRaise, .elsewhere, .afterwards, weight: 40))
+        #expect(g.state.bonusOffer == nil)
+        #expect(g.watch.session?.state.bonusOffer == nil)
+        g.phone.finish()
+        #expect(g.phone.plan(for: .lateralRaise, .lateralRaise).weight! < 40)
+    }
+
+    // Lower back pain noticed after the squats still changes what comes later that day.
+    @Test func backPainAfterSquatsIsAsSquatting() throws {
+        let g = try Gym(); g.phone.start(); g.until(.legCurl)
+        g.act(.phone, .hurt(.squat, .squat, .lowerBack, .afterwards, weight: 225)); g.rest(); g.phone.finish()
+        g.days(7); g.skipTo(.a)
+        #expect(g.phone.plan.asksAboutBack)
+        #expect(g.phone.preview[.squat]!.exercise == .beltSquat)
+    }
 }
 
 private extension PhoneModel { func plan(for s: Slot, _ e: Exercise) -> Prescription { log.coach.plan(for: s, on: today).prescription(for: e) ?? log.coach.plan(for: s, on: today).prescription! } }

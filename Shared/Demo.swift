@@ -205,7 +205,7 @@ final class Demo {
             b()
             gym.lift()
             phone.perform(.picked(.row))
-        case "last":
+        case "last", "sheet-hurt-after":
             b()
             gym.lift(until: .row)
         case "machine":

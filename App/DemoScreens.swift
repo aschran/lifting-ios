@@ -68,7 +68,8 @@ extension Demo {
         case "sheet-set": .set(SetRef(.benchB, 1))
         case "sheet-station": .station(gym.state.order[2])
         case "sheet-wrong": .wrong
-        case "sheet-hurts": .hurts
+        case "sheet-hurts": .hurts(nil)
+        case "sheet-hurt-after": .hurts(SetRef(.benchB, 4))
         case "sheet-busy": .busy
         case "sheet-skip": .skip
         case "sheet-why": .why(.rest(.benchB))

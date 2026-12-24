@@ -439,6 +439,12 @@ public struct WorkoutState: Equatable, Sendable {
             self[slot]!.stopped = true
             // Bonus sets of the same exercise too.
             skip((1...(line.normalSets + line.bonusSets)).map { SetRef(slot, $0) }, .itHurts)
+        case .afterwards where line.exercise == report.exercise && line.isDone:
+            // No bonus sets of something that hurt. Not by `skip`, because this isn't the latest set.
+            for number in 1...(line.normalSets + line.bonusSets)
+            where line.sets[number] == nil && running?.ref != SetRef(slot, number) {
+                self[slot]!.sets[number] = SetState(outcome: .skipped(.itHurts))
+            }
         default: break
         }
         guard report.place == .lowerBack else { return }
@@ -470,6 +476,12 @@ public struct WorkoutState: Equatable, Sendable {
         guard let line = self[slot] else { return 0 }
         let last = line.doneSets.last { $0.set.exercise == line.exercise }?.set.weight
         return running?.ref.slot == slot ? line.weight : min(line.weight, last ?? line.weight)
+    }
+
+    /// Whether something can still be done about pain in a finished set today, such as going lighter.
+    public func canStillChange(_ ref: SetRef) -> Bool {
+        guard let line = self[ref.slot] else { return false }
+        return !line.isDone && line.exercise == set(ref)?.performance?.exercise
     }
 
     public func set(_ ref: SetRef) -> SetState? { self[ref.slot]?.sets[ref.number] }

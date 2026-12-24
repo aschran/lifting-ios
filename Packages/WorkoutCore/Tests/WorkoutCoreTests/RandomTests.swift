@@ -38,7 +38,7 @@ func tapAtRandom(_ seed: Int) throws {
         case 12 where hand == .phone: if let ref = open.randomElement(using: &random) { gym.act(hand, .skipped([ref], .tooTired)) }
         case 13 where hand == .phone:
             if let line = state.lines.randomElement(using: &random) {
-                let responses: [PainResponse] = [.wentLighter, .shorterRange, .switched, .stopped]
+                let responses: [PainResponse] = [.wentLighter, .shorterRange, .switched, .stopped, .afterwards]
                 gym.act(hand, .hurt(line.slot, line.exercise, Bool.random(using: &random) ? .elsewhere : .lowerBack,
                                     responses.randomElement(using: &random)!, weight: line.weight))
             }

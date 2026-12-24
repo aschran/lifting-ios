@@ -10,7 +10,7 @@ mkdir -p "$OUT/phone" "$OUT/large" "$OUT/watch"
 PHONE_SCREENS="first1 first2 first3 first4 today today-lighter today-gentle today-back today-photos warmup ready lifting
   rest-start rest rest-over order picked machine pair finding questions all-done bonus nothing next-time
   history history-detail tabs-rest tabs-over progress settings log log-disconnect popup popup-more
-  sheet-weight sheet-set sheet-station sheet-wrong sheet-hurts sheet-busy sheet-skip sheet-why sheet-short sheet-end
+  sheet-weight sheet-set sheet-station sheet-wrong sheet-hurts sheet-hurt-after sheet-busy sheet-skip sheet-why sheet-short sheet-end
   sheet-delete sheet-days sheet-back sheet-earlier sheet-advice sheet-weights sheet-base sheet-next
   long-ready long-lifting bodyweight-ready"
 LARGE_SCREENS="today rest lifting pair questions next-time sheet-set sheet-station sheet-busy"
