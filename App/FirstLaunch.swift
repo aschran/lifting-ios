@@ -125,9 +125,17 @@ struct FirstLaunch: View {
 
     @ViewBuilder private var weights: some View {
         let isLoaded = host.phone.memory.settingsLoaded
+        let isMissing = host.phone.hasKey && !isLoaded && host.phone.memory.settingsProblem == nil
         title("Starting weights")
-        Text(isLoaded ? "Loaded from your private log. Tap any to change it."
-            : "Add the ones you know. For the rest, the app helps you find a weight in the gym.")
+        if isMissing && host.phone.isUploading {
+            Text("Loading your weights…")
+        } else if isMissing {
+            Text("Your weights didn't load. Check your internet, then try again.").foregroundStyle(Paint.warning)
+            Pad("Try again") { Task { await host.phone.upload() } }
+        } else {
+            Text(isLoaded ? "Loaded from your private log. Tap any to change it."
+                : "Add the ones you know. For the rest, the app helps you find a weight in the gym.")
+        }
         if let mistake = host.phone.memory.settingsProblem, host.phone.hasKey { Text(mistake).foregroundStyle(Paint.warning) }
         WeightList(isFirstLaunch: true)
         Pad.big(isLoaded ? "Looks right" : "Done") { host.phone.finishSetUp() }.accessibilityIdentifier("finish-setup")

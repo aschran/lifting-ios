@@ -16,7 +16,7 @@ struct TodayView: View {
                     }
                 }
                 notices
-                StationList(done: [], open: phone.order, canDrag: true) { station, place in
+                StationList(done: [], open: phone.order, canDrag: true, name: { title($0, preview) }) { station, place in
                     let new = preview.order(moving: station, to: place)
                     return OrderWarning.broken(in: new).first {
                         station.slots.contains($0.first) || station.slots.contains($0.then)
@@ -132,6 +132,9 @@ struct TodayView: View {
         }
         ForEach(plans.filter { $0.reason.contains("Gentle start") }, id: \.exercise) { plan in
             explanation("\(plan.exercise.title): easing in", "\(count(plan.sets)) with \(repsLeftLabel(plan.repsLeft)) RIR for now.")
+        }
+        ForEach(plans.filter { $0.isComingBackFromPain && !$0.reason.contains("weeks off") && !$0.reason.contains("Gentle start") }, id: \.exercise) { plan in
+            explanation(plan.exercise.title, plan.reason.components(separatedBy: " No fourth set")[0])
         }
         if plans.contains(where: { $0.reason.contains("No fourth set") }) {
             explanation("Fewer sets for now", "No fourth sets for two weeks.")

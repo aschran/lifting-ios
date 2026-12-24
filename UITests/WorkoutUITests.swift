@@ -97,7 +97,17 @@ final class WorkoutUITests: XCTestCase {
         picture("keyboard-note")
         XCTAssertTrue(app.buttons["Done"].firstMatch.exists, "No Done above the keyboard")
         tap(app, "Save")
-        sees(app, "✎")
+        sees(app, "Set 1 ✎")
+    }
+
+    func testANoteSurvivesClosingItsSheet() {
+        let app = launch("sheet-set")
+        let note = app.textFields["Note"].firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        note.tap()
+        note.typeText("Wider grip")
+        tap(app, "Close")
+        sees(app, "Set 1 ✎")
     }
 
     func testTypingAWeight() {
@@ -148,7 +158,7 @@ final class WorkoutUITests: XCTestCase {
 
     func testDraggingToAPoorPlaceWarnsAndWorks() {
         let app = launch("today")
-        let handles = app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Reorder'"))
+        let handles = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
         XCTAssertTrue(handles.firstMatch.waitForExistence(timeout: 10))
         let from = handles.element(boundBy: 2), to = handles.element(boundBy: 0)
         from.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(

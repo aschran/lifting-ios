@@ -133,7 +133,17 @@ struct OldSetSheet: View {
                 host.sheet = nil
                 if changed { host.say("This changed your next weight") }
             }
+            Color.clear.frame(height: 0).onDisappear { keepNote() }
         }
+    }
+}
+
+extension OldSetSheet {
+    /// Also when the sheet was swiped away.
+    private func keepNote() {
+        guard let note = note?.trimmingCharacters(in: .whitespacesAndNewlines),
+              let set = host.phone.log[workout]?[slot]?.sets.first(where: { $0.number == number }), note != set.note ?? "" else { return }
+        _ = host.phone.correct(workout, slot, number, weight: set.weight, reps: set.reps, repsLeft: set.repsLeft, note: note)
     }
 }
 

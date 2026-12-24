@@ -8,6 +8,7 @@ struct StationList<Row: View>: View {
     let done: [Station]
     let open: [Station]
     let canDrag: Bool
+    let name: (Station) -> String
     /// What is wrong with an order, about the exercise being moved.
     let problem: (Station, Int) -> OrderWarning?
     let move: (Station, Int) -> Void
@@ -73,6 +74,7 @@ struct StationList<Row: View>: View {
 
     private func handle(_ station: Station) -> DragHandle {
         DragHandle(
+            name: name(station),
             changed: { value in
                 let others = open.filter { $0 != station }
                 let place = others.firstIndex { other in
@@ -95,6 +97,7 @@ struct StationList<Row: View>: View {
 
 /// The three lines. Only these move an exercise, so scrolling can't.
 struct DragHandle: View {
+    let name: String
     let changed: (DragGesture.Value) -> Void
     let ended: () -> Void
     let step: (Int) -> Void
@@ -113,7 +116,7 @@ struct DragHandle: View {
             // Also when the system takes the touch away.
             .onChange(of: isDragging) { was, now in if was && !now { ended() } }
             .accessibilityElement()
-            .accessibilityLabel("Reorder")
+            .accessibilityLabel("Reorder \(name)")
             .accessibilityAction(named: "Move up") { step(-1) }
             .accessibilityAction(named: "Move down") { step(1) }
     }

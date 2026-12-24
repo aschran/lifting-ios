@@ -37,7 +37,8 @@ struct RootView: View {
         case .today:
             if host.phone.session != nil {
                 WorkoutView()
-            } else if let id = host.phone.memory.nextTime, host.phone.log[id] != nil {
+            } else if let id = host.phone.memory.nextTime, host.phone.log[id]?.day == host.phone.today {
+                // Only on that day, or it looks like the plan for the next workout.
                 NextTimeView(workout: id)
             } else {
                 TodayView()

@@ -75,6 +75,7 @@ struct CurrentCard: View {
     private func warmUp(_ sets: [Program.WarmUp]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Warm-up").size(16, .bold)
+            if let advice = line.findingAdvice { Text(advice) }
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(sets.enumerated()), id: \.offset) { _, set in

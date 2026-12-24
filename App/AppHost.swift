@@ -214,6 +214,14 @@ final class AppHost {
         if sheet.isAboutCurrentExercise && current?.slot != shownExercise?.slot { self.sheet = nil }
     }
 
+    /// A sheet swiped away keeps its note.
+    func keepNote() {
+        guard let typing, let state = phone.session?.state, state.id == typing.workout, let set = state.set(typing.ref) else { return }
+        self.typing = nil
+        let note = typing.note.trimmingCharacters(in: .whitespacesAndNewlines)
+        if note != set.note { phone.perform(.noted(typing.ref, note)) }
+    }
+
     private func saveTyping() {
         guard let typing else { return }
         self.typing = nil

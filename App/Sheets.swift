@@ -174,6 +174,11 @@ struct WeightPicker: View {
     }
 }
 
+/// "185", "+15" or "bodyweight", for buttons.
+private func inWords(_ exercise: Exercise, _ weight: Double) -> String {
+    exercise.isBodyweight && weight == 0 ? "bodyweight" : exercise.shortLabel(weight)
+}
+
 private struct WeightSheet: View {
     @Environment(AppHost.self) private var host
     let slot: Slot
@@ -194,7 +199,7 @@ private struct WeightSheet: View {
             if hurting != nil && new >= hurt {
                 Text("Pick something lighter than \(exercise.label(hurt)).").foregroundStyle(Paint.warning)
             }
-            Pad.big("Use \(exercise.shortLabel(new)) for \(sets(line))") {
+            Pad.big("Use \(inWords(exercise, new)) for \(sets(line))") {
                 if let hurting {
                     host.phone.perform(.hurt(slot, exercise, hurting.place, .wentLighter, weight: hurt, set: hurting.set))
                 }
@@ -318,7 +323,7 @@ private struct SetSheet: View {
                 NoteField(note: now.note)
                 Pad("Save", look: .go) { saveNote(now.wrappedValue.note, old: set.note) }
             }
-            Color.clear.frame(height: 0).onDisappear { if host.phone.session != nil { host.typing = nil } }
+            Color.clear.frame(height: 0).onDisappear { host.keepNote() }
         }
     }
 
@@ -758,11 +763,11 @@ private struct NextTimeSheet: View {
         }
         if !next.isPaused {
             if let big = next.bigStep { Pad("Go to \(exercise.shortLabel(big)) anyway") { choose(big) } }
-            if let old = next.upFrom { Pad("Stay at \(exercise.shortLabel(old))") { choose(old) } }
+            if let old = next.upFrom { Pad("Stay at \(inWords(exercise, old))") { choose(old) } }
             Text("Or pick a weight").size(16, .bold)
             let new = weight ?? next.weight ?? Finding.lightest(exercise)
             WeightPicker(exercise: exercise, weight: Binding(get: { new }, set: { weight = $0 }), size: 30)
-            Pad("Use \(exercise.shortLabel(new))", look: .go) { choose(new) }
+            Pad("Use \(inWords(exercise, new))", look: .go) { choose(new) }
         }
     }
 

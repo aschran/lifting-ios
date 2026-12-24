@@ -53,7 +53,7 @@ struct WorkoutView: View {
                 }
             }
             StationList(done: state.order.filter(state.isDone), open: state.order.filter { !state.isDone($0) },
-                        canDrag: state.running == nil && state.pick == nil) { station, place in
+                        canDrag: state.running == nil && state.pick == nil, name: { title($0, state) }) { station, place in
                 state.orderWarnings(in: state.order(moving: station, to: place)).first {
                     station.slots.contains($0.first) || station.slots.contains($0.then)
                 }
