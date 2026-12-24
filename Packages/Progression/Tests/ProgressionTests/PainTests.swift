@@ -232,15 +232,46 @@ import Testing
     @Test func painRestartsTheCountAndIsNeverTooHeavy() {
         var row = Weekly(.row, at: 100)
         row.did(12, 10, 10)
-        row.hurt(.elsewhere, .weight(100), reps: 12, 10, 10)
+        row.hurt(.elsewhere, .weight(98), reps: 12, 10, 10)
+        #expect(row.next == 98)
+        row.did(12, 10, 10)
         #expect(row.next == 100)
         row.did(12, 10, 10)
         #expect(row.next == 100)
 
         var heavy = Weekly(.row, at: 100)
         heavy.did(5, 5, 5)
-        heavy.hurt(.elsewhere, .weight(100), reps: 5, 5, 5)
-        #expect(heavy.next == 100)
+        heavy.hurt(.elsewhere, .weight(98), reps: 5, 5, 5)
+        #expect(heavy.next == 98)  // too heavy twice would give 95
+    }
+
+    @Test func aShorterRangeAtTheSameWeightIsNotPainFree() {
+        for weight in [100.0, 110] {
+            var row = Weekly(.row, at: 100)
+            row.hurt(.elsewhere, .weight(weight), reps: 10, 10)
+            #expect(row.next == 95)
+        }
+        // Going lighter still counts, whatever the range.
+        var lighter = Weekly(.row, at: 100)
+        lighter.hurt(.elsewhere, .weight(85), reps: 10, 10)
+        #expect(lighter.next == 85)
+    }
+
+    @Test func chinUpsRestartAtBodyweightAfterPain() {
+        for painFree in [Pain.PainFree.notTried, .weight(20)] {
+            var chins = Weekly(.chinUp, at: 40)
+            chins.hurt(.elsewhere, painFree, reps: 8)
+            #expect(chins.next == 0)
+            chins.did(8, 8, 8)
+            #expect(chins.next == 2.5)
+        }
+        var none = Weekly(.chinUp, at: 40)
+        none.settings.startingWeights[.init(.chinUp, .pulldown)] = 80
+        none.hurt(.elsewhere, .none, reps: 8)
+        #expect(none.plan.prescription?.exercise == .pulldown)
+        for _ in 1...2 { none.did(8, 8, 8) }
+        #expect(none.plan.prescription?.exercise == .chinUp)
+        #expect(none.next == 0)
     }
 
     @Test func painRulesOverrideTimeOff() {

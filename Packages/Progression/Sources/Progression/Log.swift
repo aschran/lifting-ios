@@ -20,7 +20,8 @@ public struct LoggedSet: Equatable, Sendable {
 public struct Pain: Equatable, Sendable {
     public enum Place: Sendable { case lowerBack, elsewhere }
 
-    /// Did a lighter weight, or a shorter range, feel fine?
+    /// Did a lighter weight feel fine? A shorter range at the same weight doesn't count, because the full
+    /// range hurt. A `weight` that isn't lighter than what hurt is treated as `notTried`.
     public enum PainFree: Equatable, Sendable {
         case weight(Double)
         case none

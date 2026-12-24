@@ -41,6 +41,9 @@ struct Track: Sendable {
     /// A pain rule fixed the next weight, so time off doesn't change it.
     var ignoresTimeOff = false
 
+    /// A raise that hasn't been tried yet doesn't count.
+    private var lastLifted: Double? { weight == nil ? nil : wentUpFrom ?? weight }
+
     var isComingBack: Bool { old != nil }
     var isComingBackFromPain: Bool { isComingBack || slowStart != nil && slowStartIsAfterPain }
 
@@ -53,7 +56,7 @@ struct Track: Sendable {
     /// Changes the weight, which restarts every count that belongs to it.
     mutating func move(to new: Double?, bigStep: Bool = false, _ why: String) {
         if new != weight {
-            wentUpFrom = if let weight, let new, new > weight { weight } else { nil }
+            wentUpFrom = if let base = lastLifted, let new, new > base { base } else { nil }
             allowance = bigStep ? 4 : 0
             lastReps = []
             declines = 0
@@ -61,6 +64,13 @@ struct Track: Sendable {
         restartCount()
         weight = new
         reason = why
+    }
+
+    /// A weight picked by hand. A heavier one counts as going up, with the usual allowance after a big step.
+    mutating func choose(_ new: Double, for exercise: Exercise, _ why: String) {
+        guard new != weight else { return }
+        let isBig = !exercise.isBodyweight && lastLifted.map { new > $0 * 1.05 + 0.001 } ?? false
+        move(to: new, bigStep: isBig, why)
     }
 
     mutating func startComingBack(at new: Double, old: Double, normalAt: Double, _ why: String) {

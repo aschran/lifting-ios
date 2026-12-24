@@ -264,7 +264,7 @@ public struct Coach: Sendable {
         case .weightSet(let day, let slot, let exercise, let weight):
             let key = Key(slot, exercise)
             guard tracks[key] != nil else { return }
-            tracks[key]!.move(to: weight, "You set the weight to \(exercise.describe(weight)).")
+            tracks[key]!.choose(weight, for: exercise, "You set the weight to \(exercise.describe(weight)).")
             tracks[key]!.finishComingBackIfReady()
             tracks[key]!.setByHand = day
             tracks[key]!.nextWeightQuestion = nil
@@ -423,7 +423,8 @@ public struct Coach: Sendable {
 
         // The most cautious answer wins if there are several.
         let answers = pains.map(\.painFree)
-        let painFree = answers.compactMap { if case .weight(let weight) = $0 { weight } else { nil } }.min()
+        let painFree = answers.compactMap { if case .weight(let weight) = $0 { weight } else { nil } }
+            .filter { lighter in usedWeight.map { lighter < $0 } ?? true }.min()
 
         // While hip thrusts stand in after back pain, they are done only if pain-free.
         if !isOriginal {
@@ -470,15 +471,20 @@ public struct Coach: Sendable {
         let lighter = key.exercise.isBodyweight
             ? weights.next(below: used) : weights.atLeast5PercentLighter(than: used)
         if answers.contains(.none) || painFree == nil && lighter == nil {
-            let half = weights.about(0.5, of: old)
+            let isChinUp = key.exercise == .chinUp
+            let half = isChinUp ? 0 : weights.about(0.5, of: old)
             if isOriginal { hold(key.slot) }
             track.startComingBack(at: min(half, used), old: old, normalAt: old,
-                                  "Try again at about half the old weight, because no weight was pain-free.")
+                                  "Try again at \(isChinUp ? "bodyweight" : "about half the old weight"), "
+                                      + "because no weight was pain-free.")
             return
         }
         let start: Double
         let why: String
-        if let painFree {
+        if key.exercise == .chinUp, used > 0 {
+            start = 0
+            why = "Back to bodyweight, because it hurt last time. Up one step after each pain-free workout."
+        } else if let painFree {
             start = min(painFree, old)
             why = "\(say(start)) didn't hurt last time. Up after each pain-free workout."
         } else {

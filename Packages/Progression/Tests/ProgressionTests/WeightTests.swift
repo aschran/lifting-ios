@@ -397,6 +397,35 @@ import Testing
         #expect(bench.next == 105)
     }
 
+    /// Picked during a workout or outside one, a heavier weight counts as going up.
+    @Test(arguments: [true, false])
+    func aHeavierWeightPickedByHandIsGoingUp(duringWorkout: Bool) {
+        func pick(_ weight: Double, then reps: [Int]) -> Weekly {
+            var row = Weekly(.row, at: 100)
+            row.did(10, 10, 10)
+            if !duringWorkout { row.log.append(.weightSet(row.day, .row, .row, weight)) }
+            row.add(sets(.row, at: weight, reps), change: duringWorkout ? .fromNowOn : nil)
+            return row
+        }
+        #expect(pick(105, then: [6, 6, 6]).next == 100)  // too heavy the first time
+        #expect(pick(120, then: [5, 5, 5]).next == 100)
+        var big = pick(120, then: [6, 6, 6])  // a big step, so 2 below the range is allowed
+        #expect(big.next == 120)
+        for _ in 1...3 { big.did(6, 6, 6) }
+        #expect(big.next == 120)
+        for _ in 1...2 { big.did(6, 6, 6) }
+        #expect(big.next! < 120)  // four workouts are over
+    }
+
+    @Test func goingUpByHandReturnsToTheLastWeightLifted() {
+        var row = Weekly(.row, at: 100)
+        for _ in 1...2 { row.did(12, 10, 10) }
+        #expect(row.next == 105)
+        row.log.append(.weightSet(row.day, .row, .row, 110))  // 105 was never lifted
+        row.did(4, 4, 4)
+        #expect(row.next == 100)
+    }
+
     @Test func setOutsideAWorkout() {
         var bench = Weekly(.benchB, at: 120)
         bench.did(8, 7, 6, 6)

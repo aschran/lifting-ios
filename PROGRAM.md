@@ -1,6 +1,6 @@
 # Training program
 
-**Version 1.3.** A four-day program for building muscle in short workouts. The app follows this document. Weights, gentle starts and other personal settings are not in this repo. The app loads them from private storage.
+**Version 1.4.** A four-day program for building muscle in short workouts. The app follows this document. Weights, gentle starts and other personal settings are not in this repo. The app loads them from private storage.
 
 ## Goals, in order
 
@@ -44,6 +44,7 @@ Do A, B, C, D in order, on whatever days suit. After a missed day, continue with
 
 - **"2 left"** means stopping when about two more good reps were possible. Also stop at the top of the range, even if it was easy.
 - **Use one weight for all sets** of an exercise. Reps are expected to drop from set to set.
+- **Rest** is between sets. There is no timer between exercises, except while triceps and curls alternate.
 - **Bonus sets** are for days with extra time and energy. They never count as missed and never affect weight changes.
 - **Triceps and curls** alternate on a machine with two pulleys, one side set up for each. With one pulley, set it low for both and swap the attachment. If curls are skipped, rest 1½ minutes between triceps sets.
 - **Hip extensions:** hold a weight plate against the chest once bodyweight is too easy.
@@ -107,7 +108,7 @@ Main sets plus half credit for helping.
 
 ## Changing the weight
 
-Each exercise has its own weight. The B and D bench presses are separate. **The pain rules below override everything here.** Any weight can be changed by hand at any time.
+Each exercise has its own weight. The B and D bench presses are separate. **The pain rules below override everything here.** Any weight can be changed by hand at any time. A heavier weight picked by hand counts as going up: if it's too heavy the first time, return to the old weight, and after a big step the usual allowance applies.
 
 **Going up**
 
@@ -157,7 +158,8 @@ These are cautious defaults, not medical advice. Get persistent, sharp or spread
 
 - Lower the weight or shorten the range. If it still hurts, stop that exercise for the day and use its replacement.
 - If no weight is pain-free, use the replacement until it has settled, then try the original again at about half the old weight.
-- Next time, start at a weight that didn't hurt. After each pain-free workout, go up about 10% until within 10% of the old weight, then one step at a time until back at the old weight. Then follow the normal rules. If no lighter weight was tried, start at least 5% lighter, or 2.5 lb lighter on chin-ups.
+- Next time, start at a weight that didn't hurt. After each pain-free workout, go up about 10% until within 10% of the old weight, then one step at a time until back at the old weight. Then follow the normal rules. If no lighter weight was tried, start at least 5% lighter. The same goes for a shorter range at the same weight: next time, go lighter with the full range.
+- **Chin-ups:** take off all the added weight and restart with bodyweight, whatever lighter weight felt fine. Then add 2.5 lb after each pain-free workout.
 - **Both bench days count as one exercise for pain.** Each keeps its own weight, but neither goes heavier than the next weight on the day that hurt. If no weight was pain-free, both use the replacement until it has settled.
 - **"Settled"** means two pain-free workouts in a row.
 

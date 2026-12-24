@@ -47,12 +47,12 @@ struct Judge {
 
         // Changing the weight is part of finding one, so that isn't a choice.
         if scope == .fromNowOn && (alwaysChosen || !isFinding) {
-            changeWeight(&track, to: chosen)
+            track.choose(chosen, for: exercise, "You changed the weight to \(say(chosen)).")
             track.finishComingBackIfReady()
             if !alwaysChosen || track.isComingBack { return }
         } else if track.isComingBack {
             if let old = track.old, oneWeight, last.weight >= old {
-                changeWeight(&track, to: last.weight)
+                track.choose(last.weight, for: exercise, "You changed the weight to \(say(last.weight)).")
                 track.finishComingBackIfReady()
             } else {
                 stepBack(&track, oneWeight: oneWeight)
@@ -83,7 +83,7 @@ struct Judge {
         }
 
         // The weight really used wins: it was changed by hand, or an older set was corrected later.
-        changeWeight(&track, to: last.weight)
+        track.choose(last.weight, for: exercise, "You changed the weight to \(say(last.weight)).")
         if let left = track.slowStart {
             if left > 0 && last.weight > 0 { track.slowStart = 0 }
             if slowStart(&track) { return }
@@ -91,22 +91,17 @@ struct Judge {
         judge(&track)
     }
 
-    private func changeWeight(_ track: inout Track, to new: Double) {
-        guard new != track.weight else { return }
-        let big = !exercise.isBodyweight && track.weight.map { new > $0 * 1.05 + 0.001 } ?? false
-        track.move(to: new, bigStep: big, "You changed the weight to \(say(new)).")
-    }
-
     /// Up after each pain-free workout, however many reps were done.
     private func stepBack(_ track: inout Track, oneWeight: Bool) {
         guard let old = track.old else { return }
         let used = oneWeight ? allSets[0].weight : track.weight ?? allSets[0].weight
         var step = weights.next(above: used) ?? used
-        if !track.climbsOneStepAtATime && used < old * 0.9 - 0.001 {
+        if !exercise.isBodyweight && !track.climbsOneStepAtATime && used < old * 0.9 - 0.001 {
             step = max(step, weights.closest(to: used * 1.1))
         }
         let next = min(step, old)
         track.move(to: used, "")
+        track.wentUpFrom = nil
         track.move(to: next, bigStep: !exercise.isBodyweight && next > used * 1.05 + 0.001,
                    "Up to \(say(next)) after a pain-free workout, on the way back to \(say(old)).")
         track.finishComingBackIfReady()
