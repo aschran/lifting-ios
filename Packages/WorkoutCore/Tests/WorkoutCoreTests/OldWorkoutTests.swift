@@ -113,7 +113,7 @@ import Testing
     @Test func aChangedRangeRestartsOnlyThatExercisesCount() throws {
         let gym = try Gym()
         goodBench(gym)
-        var old = gym.phone.log.checkpoint(program: "1.0", logic: 1, now: Stamp(gym.time))
+        var old = gym.phone.log.checkpoint(program: "1.0", logic: 1)
         old.targets["benchB"] = "4 x 4-6, 2 left"
         let next = old.updated().coach
         let good = LogEntry.workout(Workout(gym.phone.today, .b, sets: [8, 7, 7, 7].map {

@@ -107,7 +107,10 @@ import Testing
         #expect(new.phone.log == old.phone.log)
         #expect(new.phone.letter == old.phone.letter && new.phone.plan == old.phone.plan)
         #expect(new.phone.waiting == 0)
-        #expect(new.github.writes.isEmpty)
+        #expect(new.github.allWrites.isEmpty)
+        new.restartPhone()
+        await new.phone.upload()
+        #expect(new.github.allWrites.isEmpty)
     }
 
     @Test func onlyTheAppsFolderCanBeWritten() async throws {

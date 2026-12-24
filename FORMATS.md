@@ -8,6 +8,7 @@ The app keeps its data in a private repository, in a folder called `app/`. Nothi
 | `app/workouts/2030-01-07-B-1a2b3c4d.json` | the app | One finished workout. Rewritten if a set or note is corrected |
 | `app/changes.json` | the app | Weights set by hand between workouts, reports of back pain, and machine weights learned in deleted workouts |
 | `app/rules-start.json` | the app | Only after the program changes, or when settings arrive after the first workouts: where every exercise stood just before. New rules go on from there and never judge older workouts again |
+| `app/rules-now.json` | the app | Where every exercise stands now. A new phone with a newer app starts from it |
 
 Slots and exercises use the names in `Program.swift`, such as `benchB`, `legCurl` and `beltSquat`. Weights are in pounds. For chin-ups and hip extensions they are what is added to the body. Times are local, with their offset.
 
@@ -33,7 +34,7 @@ Slots and exercises use the names in `Program.swift`, such as `benchB`, `legCurl
 - **gentleStarts:** fewer sets and more reps left for the first few workouts.
 - **repeatedPain:** `"drop"` stops the exercise the second time it hurts. `restartAt` goes back to that weight, and uses the replacement if it hurts twice in a row.
 
-The app loads this once, when it is first connected. A mistake in it is shown in the app and nothing is loaded.
+The app reads it whenever it connects until the first workout is saved, and then leaves it alone. A mistake in it is shown in the app and nothing is loaded.
 
 ## A workout
 
@@ -57,6 +58,7 @@ After every workout the app saves a checkpoint of where each exercise stands: we
 - An exercise whose sets, rep range or reps to leave changed restarts its counts, and keeps its weight, pain history and known machine weights.
 - A new exercise starts with "find a weight".
 - **Never delete an exercise or slot from the code,** even when the program drops it, because old files and checkpoints name it. Take it out of `Program.slots` only.
+- A workout that still has open questions, or that ended by itself, isn't settled. The checkpoint is taken before the first of those, so answers and late sets still count. The few workouts since then are judged by the new rules.
 - After a change, correcting a workout from before it no longer changes a weight.
 
-`rules-start.json` holds `program`, `logic`, `targets` (each line's sets and reps then), `through` (everything up to that time is included) and `coach` (the state itself, which only the app reads).
+`rules-now.json` and `rules-start.json` hold `program`, `logic`, `targets` (each line's sets and reps then), `through` (everything up to that time is included) and `coach` (the state itself, which only the app reads).

@@ -92,7 +92,26 @@ public struct FileStore: Sendable {
         try WorkoutFile.encoder.encode(value).write(to: folder.appending(path: name + ".json"), options: .atomic)
     }
 
-    public func load<Value: Decodable>(_ type: Value.Type, from name: String) -> Value? {
-        (try? Data(contentsOf: folder.appending(path: name + ".json"))).flatMap { try? JSONDecoder().decode(type, from: $0) }
+    public func load<Value: Decodable>(_ type: Value.Type, from name: String) -> Value? { try? read(type, from: name) }
+
+    /// - Returns: `nil` if there is no such file, or if its contents make no sense. Then it is put aside, so
+    ///   that saving doesn't replace it.
+    /// - Throws: if it can't be opened now, as before the phone was first unlocked.
+    public func read<Value: Decodable>(_ type: Value.Type, from name: String) throws -> Value? {
+        let url = folder.appending(path: name + ".json")
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        let data = try Data(contentsOf: url)
+        if let value = try? JSONDecoder().decode(type, from: data) { return value }
+        try FileManager.default.moveItem(at: url, to: folder.appending(path: "\(name)-unreadable-\(UUID().uuidString.prefix(8)).json"))
+        return nil
     }
+
+    func data(of name: String) -> Data? { try? Data(contentsOf: folder.appending(path: name + ".json")) }
+
+    /// Files that were put aside.
+    public var unreadable: Int {
+        ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).count { $0.contains("-unreadable-") }
+    }
+
+    public func remove(_ name: String) { try? FileManager.default.removeItem(at: folder.appending(path: name + ".json")) }
 }

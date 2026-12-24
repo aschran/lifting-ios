@@ -145,7 +145,9 @@ final class PretendGitHub: HTTP, @unchecked Sendable {
         get { lock.withLock { _files.mapValues(\.data) } }
         set { lock.withLock { _files = newValue.mapValues { ($0, 1) } } }
     }
-    var writes: [String] { lock.withLock { _writes } }
+    /// Without the running state of the rules, which follows every change.
+    var writes: [String] { lock.withLock { _writes.filter { $0 != GitHubLog.nowPath } } }
+    var allWrites: [String] { lock.withLock { _writes } }
     var trouble: Trouble {
         get { lock.withLock { _trouble } }
         set { lock.withLock { _trouble = newValue } }
@@ -188,6 +190,11 @@ final class PretendGitHub: HTTP, @unchecked Sendable {
             }
             let inside = _files.keys.filter { $0.hasPrefix(name + "/") }.sorted()
             return inside.isEmpty ? try reply(404, ["message": "Not Found"]) : try reply(200, inside.map(entry))
+        }
+        if method == "DELETE" {
+            _files[name] = nil
+            _writes.append("deleted " + name)
+            return try reply(200, [:] as [String: String])
         }
         let body = try JSONSerialization.jsonObject(with: request.httpBody!) as! [String: String]
         if _trouble == .conflictOnce {

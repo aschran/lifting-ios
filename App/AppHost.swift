@@ -15,7 +15,7 @@ enum Tab: String, CaseIterable, Identifiable {
 final class AppHost {
     static let shared = AppHost()
 
-    let phone: PhoneModel
+    private(set) var phone: PhoneModel
     var tab = Tab.today {
         didSet { if tab != oldValue { sheet = nil } }
     }
@@ -50,22 +50,29 @@ final class AppHost {
         }
         #endif
         isDemo = false
-        let folder = URL.applicationSupportDirectory.appending(path: "Lifting")
+        phone = Self.makePhone()
+    }
+
+    private static func makePhone() -> PhoneModel {
         // Without a folder nothing can be saved, so there is nothing sensible to show.
-        let store = try! FileStore(folder)
-        phone = PhoneModel(store: store, keys: Keychain(), app: BuildInfo.label)
+        let store = try! FileStore(URL.applicationSupportDirectory.appending(path: "Lifting"))
+        return PhoneModel(store: store, keys: Keychain(), app: BuildInfo.label)
+    }
+
+    private func connectModel() {
+        phone.changed = { [unowned self] in changed() }
+        phone.workoutEnded = { [unowned self] workout, isRecorded in if !isRecorded { health.save(workout) } }
     }
 
     func open() {
         PopUpActions.perform = { [unowned self] in act($0) }
-        phone.changed = { [unowned self] in changed() }
+        connectModel()
         #if DEBUG
         if isDemo {
             Demo.requested?.show(self)
             return
         }
         #endif
-        phone.workoutEnded = { [unowned self] workout, isRecorded in if !isRecorded { health.save(workout) } }
         link = Link(outgoing: { [unowned self] in phone.message() }, incoming: { [unowned self] in
             // Enough time to save, answer and update the pop-up when woken in the background.
             keepAwake(for: 1)
@@ -82,6 +89,11 @@ final class AppHost {
     }
 
     func becameActive() {
+        if phone.isBlocked {
+            // It was opened in the background before the phone was unlocked.
+            phone = Self.makePhone()
+            connectModel()
+        }
         phone.checkForForgottenWorkout()
         guard !isDemo else { return }
         link.send()
@@ -106,7 +118,7 @@ final class AppHost {
         popUp.update(phone.popUp, workout: workoutTitle, now: phone.now())
         updateNotifications()
         // Covers the change after 15 seconds and the upload, when the app is in the background.
-        if let rest = currentRest, rest.lockedUntil > phone.now() { popUpAfterLock(rest.lockedUntil) }
+        if let rest = currentRest, rest.isLocked(at: phone.now()) { popUpAfterLock(rest.lockedUntil) }
         if phone.session == nil && phone.waiting > 0 {
             keepAwake(for: 25)
             Task { await phone.upload() }

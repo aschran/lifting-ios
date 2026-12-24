@@ -30,7 +30,7 @@ public struct Coach: Equatable, Codable, Sendable {
         /// When it began during squats, the day of those squats. If it still hurts after that workout, the
         /// four weeks start.
         var beganDuringSquats: CalendarDay?
-        var replacedForGood: Set<Exercise> = []
+        var replacedForGood: [Exercise] = []
 
         var isActive: Bool { calmWorkouts != nil }
     }
@@ -51,6 +51,8 @@ public struct Coach: Equatable, Codable, Sendable {
     private var replacementHurts: [Slot: Int] = [:]
     private var back = BackPain()
     private var lastDone: [Exercise: CalendarDay] = [:]
+    /// The latest days squats and hip extensions were done, for back pain reported later.
+    private var backLoaded: [Exercise: [CalendarDay]] = [:]
     private var fewerSetsUntil: CalendarDay?
 
     /// The workout that comes next.
@@ -305,7 +307,7 @@ public struct Coach: Equatable, Codable, Sendable {
             exercise: exercise, target: target, sets: sets, bonusSets: rules.bonusSets,
             reps: rules.reps(for: exercise), repsLeft: gentle?.repsLeft ?? rules.repsLeft,
             rest: alone ? Program.tricepsRestAlone : rules.rest, warmUps: warmUps,
-            nextWeightQuestion: isFinding ? nil : track.nextWeightQuestion,
+            lastTried: isFinding ? track.tried : nil, nextWeightQuestion: isFinding ? nil : track.nextWeightQuestion,
             isComingBackFromPain: track.isComingBackFromPain, reason: reason
         )
     }
@@ -324,8 +326,8 @@ public struct Coach: Equatable, Codable, Sendable {
         switch entry {
         case .workout(let workout):
             apply(workout)
-        case .backPain(let day):
-            backHurt(on: day, during: nil)
+        case .backPain(let began, _):
+            backHurt(on: began, during: nil)
         case .weightSet(let day, let slot, let exercise, let weight):
             let key = Key(slot, exercise)
             guard tracks[key] != nil else { return }
@@ -371,7 +373,12 @@ public struct Coach: Equatable, Codable, Sendable {
                 replacementHurts[other] = replacementHurts[rules.slot]
             }
         }
-        for key in done { lastDone[key.exercise] = day }
+        for key in done {
+            lastDone[key.exercise] = day
+            if Self.loadsTheBack.contains(key.exercise) {
+                backLoaded[key.exercise] = Array(((backLoaded[key.exercise] ?? []).filter { $0 != day } + [day]).suffix(8))
+            }
+        }
 
         let backPains = workout.pains.filter { $0.place == .lowerBack }
         // Squats that hurt explain other back pain in the same workout.
@@ -650,7 +657,7 @@ public struct Coach: Equatable, Codable, Sendable {
         if wasActive { return }
 
         for cause in Self.loadsTheBack where cause != .squat || exercise != .squat {
-            if let last = lastDone[cause], isRecent(last) { startFourWeeks(for: cause, from: day) }
+            if lastLoaded(cause, by: day).map(isRecent) ?? false { startFourWeeks(for: cause, from: day) }
         }
         let squat = Key(.squat, .squat), hip = Key(.hipExtension, .hipExtension)
         // A raise that hasn't been tried yet isn't an old weight.
@@ -660,11 +667,15 @@ public struct Coach: Equatable, Codable, Sendable {
         returnToHipExtensions(&tracks[hip]!)
     }
 
+    private func lastLoaded(_ exercise: Exercise, by day: CalendarDay) -> CalendarDay? {
+        backLoaded[exercise]?.last { $0 <= day }
+    }
+
     private mutating func startFourWeeks(for cause: Exercise, from day: CalendarDay) {
-        let workout = lastDone[cause] ?? day
+        let workout = lastLoaded(cause, by: day) ?? day
         // Pain that comes back after the same workout is still the first time.
         if let last = back.setOff[cause], last.workout != workout, day - last.began <= Self.sixMonths {
-            back.replacedForGood.insert(cause)
+            if !back.replacedForGood.contains(cause) { back.replacedForGood.append(cause) }
         }
         back.setOff[cause] = SetOff(began: day, workout: workout)
         back.returns[cause] = day + Self.daysOffAfterBackPain

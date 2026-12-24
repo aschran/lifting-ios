@@ -86,7 +86,7 @@ struct TodayView: View {
         }
         if phone.keyEndsSoon { notice("Your GitHub key ends soon", "Replace it so workouts keep uploading.", "Replace the key") { host.sheet = .replaceKey } }
         if phone.unreadableFiles > 0 {
-            Text("\(count(phone.unreadableFiles, "workout file")) couldn't be read. Nothing was deleted.").foregroundStyle(Paint.warning)
+            Text("\(count(phone.unreadableFiles, "file")) couldn't be read. Nothing was deleted.").foregroundStyle(Paint.warning)
         }
         if let id = phone.memory.leftover.first, let workout = phone.log[id] {
             notice("Questions from an earlier workout", "For your next \(workout.workout.rawValue) workout. No rush.", "Answer now") {

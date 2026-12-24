@@ -38,6 +38,7 @@ public struct GitHubLog: Sendable {
     public static let settingsPath = folder + "settings.json"
     public static let changesPath = folder + "changes.json"
     public static let basePath = folder + "rules-start.json"
+    public static let nowPath = folder + "rules-now.json"
     public static let workoutsPath = folder + "workouts"
 
     private let key: String
@@ -170,6 +171,14 @@ public struct GitHubLog: Sendable {
         if response.statusCode == 404 { return nil }
         guard response.statusCode == 200 else { throw problem(data, response, keyEnds: connection.ends) }
         return try JSONDecoder().decode(Entry.self, from: data).sha
+    }
+
+    /// Removes a workout that was uploaded and then deleted by choice. It stays in the repository's history.
+    public func delete(_ path: String, message: String, _ connection: Connection) async throws {
+        guard path.hasPrefix(Self.workoutsPath + "/"), !path.contains("..") else { throw LogProblem.other("The app may not delete \(path).") }
+        guard let sha = try await sha(path, connection) else { return }
+        let (reply, response) = try await request("DELETE", contents(path, connection), body: ["message": message, "sha": sha])
+        guard [200, 404].contains(response.statusCode) else { throw problem(reply, response, keyEnds: connection.ends) }
     }
 
     /// Saves one file with its own commit. If something else was saved to the repository at the same moment,

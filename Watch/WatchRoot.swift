@@ -198,7 +198,7 @@ private struct RestScreen: View {
                 StartButton(title: "Start set", isGo: true)
             } else {
                 Ring(full: min(1, left / max(1, whole)), color: Paint.rest)
-                if now < rest.lockedUntil {
+                if rest.isLocked(at: now) {
                     clock(54, .white).at(92)
                     Words(last.map { "✓ \($0.label)" } ?? "Skipped", 17, Paint.second, .medium).at(121)
                     if last != nil { WatchButton(title: "Fix last set", place: .upper) { host.move { host.openFix() } } }

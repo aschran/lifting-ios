@@ -3,6 +3,8 @@ struct Track: Equatable, Codable, Sendable {
     /// The weight for next time. `nil` until found.
     var weight: Double?
     var reason: String
+    /// Where to go on while a weight still has to be found.
+    var tried: Double?
 
     /// Good workouts in a row, and too-heavy workouts in a row, at this weight.
     var good = 0
@@ -62,6 +64,7 @@ struct Track: Equatable, Codable, Sendable {
             declines = 0
         }
         restartCount()
+        tried = nil
         weight = new
         reason = why
     }

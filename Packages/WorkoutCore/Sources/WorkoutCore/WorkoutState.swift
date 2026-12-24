@@ -102,6 +102,11 @@ public struct WorkoutState: Equatable, Sendable {
         public var isQuiet: Bool
         /// Start is greyed out until then.
         public var lockedUntil: Date
+
+        /// Never longer than intended, even if the other device's clock is wrong.
+        public func isLocked(at now: Date) -> Bool {
+            now < lockedUntil && lockedUntil.timeIntervalSince(now) <= WorkoutState.lockTime
+        }
     }
 
     public enum Phase: Equatable, Sendable {
@@ -565,7 +570,7 @@ public struct WorkoutState: Equatable, Sendable {
     public func canStart(at now: Date) -> Bool {
         switch phase {
         case .warmUp, .ready: true
-        case .rest(let rest): now >= rest.lockedUntil
+        case .rest(let rest): !rest.isLocked(at: now)
         case .running, .ended: false
         }
     }

@@ -14,9 +14,10 @@ public struct Memory: Codable, Equatable, Sendable {
     public var problem: LogProblem?
     /// Set when the settings file has a mistake or is missing.
     public var settingsProblem: String?
-    /// Whether what the log already holds has been brought to this phone. Nothing is uploaded before that,
-    /// so that an earlier phone's files are never replaced.
-    var historyLoaded = false
+    /// Uploaded workouts that were then deleted by choice.
+    var toDelete: [String] = []
+    /// Ended by themselves, so the Watch may still say that it recorded them in Apple Health.
+    var unrecorded: [UUID] = []
     /// What was last uploaded, by path.
     var uploaded: [String: String] = [:]
     /// Workouts with questions nobody has answered, oldest first.
@@ -32,7 +33,7 @@ public struct Memory: Codable, Equatable, Sendable {
 /// Everything the phone app does, without any screens.
 @MainActor @Observable
 public final class PhoneModel {
-    public private(set) var log: TrainingLog {
+    public internal(set) var log: TrainingLog {
         didSet { coachCache = nil }
     }
     public private(set) var session: Session? {
@@ -71,6 +72,12 @@ public final class PhoneModel {
     @ObservationIgnored private let program: String
     @ObservationIgnored private let logic: Int
     @ObservationIgnored public let now: () -> Date
+    /// When this phone last fetched what the log holds and it doesn't. Nothing is uploaded without that, so that
+    /// another phone's changes, or those since an old backup, are never replaced.
+    @ObservationIgnored private var checkedLog: Date?
+    private var isUpToDate: Bool { checkedLog.map { abs(now().timeIntervalSince($0)) < 3600 } ?? false }
+    /// The files can't be opened yet, because the phone hasn't been unlocked. Nothing may be saved over them.
+    @ObservationIgnored public private(set) var isBlocked = false
     @ObservationIgnored private var digests: [String: String] = [:]
     @ObservationIgnored private var watchEvents: [UUID: Int] = [:]
     @ObservationIgnored private var lastJournal: UUID?
@@ -89,11 +96,16 @@ public final class PhoneModel {
         self.logic = logic
         self.now = now
         let saved = store.workouts()
-        let settings = store.load(Settings.self, from: "settings") ?? Settings()
-        log = TrainingLog(settings: settings, workouts: saved.workouts, changes: store.load([Change].self, from: "changes") ?? [],
-                          base: store.load(Checkpoint.self, from: "rules-start"))
-        memory = store.load(Memory.self, from: "memory") ?? Memory()
-        unreadableFiles = saved.unreadable
+        var isBlocked = false
+        func read<Value: Decodable>(_ type: Value.Type, _ name: String) -> Value? {
+            do { return try store.read(type, from: name) } catch { isBlocked = true }
+            return nil
+        }
+        log = TrainingLog(settings: read(Settings.self, "settings") ?? Settings(), workouts: saved.workouts,
+                          changes: read([Change].self, "changes") ?? [], base: read(Checkpoint.self, "rules-start"))
+        memory = read(Memory.self, "memory") ?? Memory()
+        self.isBlocked = isBlocked
+        unreadableFiles = saved.unreadable + store.unreadable
         letter = .a
         // The program or its logic changed with this version of the app: go on from where the old one left off.
         if let last = store.load(Checkpoint.self, from: "rules-now"), last.program != program || last.logic != logic {
@@ -106,7 +118,6 @@ public final class PhoneModel {
         for workout in log.workouts { digests[GitHubLog.path(for: workout)] = Self.digest(workout) }
         if !log.changes.isEmpty { digests[GitHubLog.changesPath] = Self.digest(log.changes) }
         if let base = log.base { digests[GitHubLog.basePath] = Self.digest(base) }
-        saveCheckpoint()
         resetToday()
         if let state = session?.state, let running = state.running { draftReps = state[running.ref.slot]?.usualReps ?? 0 }
         verdict = Verdict(session, now: now())
@@ -132,6 +143,10 @@ public final class PhoneModel {
     // MARK: - Saving
 
     private func trySaving(_ what: () throws -> Void) -> Bool {
+        guard !isBlocked else {
+            saveError = "Unlock your phone, then try again."
+            return false
+        }
         do {
             try what()
             return true
@@ -157,11 +172,25 @@ public final class PhoneModel {
     }
 
     /// Kept up to date, because the old rules are gone once a new version of the app opens. Not during a
-    /// workout, which is judged when it ends.
+    /// workout, which is judged when it ends, and not before there is anything to judge.
     private func saveCheckpoint() {
-        guard session == nil else { return }
-        let checkpoint = log.checkpoint(program: program, logic: logic, now: Stamp(now()))
-        try? store.save(checkpoint, as: "rules-now")
+        guard session == nil, !isBlocked else { return }
+        guard !log.workouts.isEmpty || log.base != nil else {
+            store.remove("rules-now")
+            digests[GitHubLog.nowPath] = nil
+            return
+        }
+        // A workout with open questions isn't settled, nor is one that ended by itself, because the Watch
+        // may still have sets of it. New rules start before the first of those.
+        var open = memory.leftover.compactMap { log[$0]?.started }
+        if let last = log.workouts.last, last.endedByItself == true { open.append(last.started) }
+        let checkpoint = if let first = open.min(), log.base.map({ first > $0.through }) ?? true {
+            log.checkpoint(program: program, logic: logic, before: first)
+        } else {
+            log.checkpoint(program: program, logic: logic)
+        }
+        guard (try? store.save(checkpoint, as: "rules-now")) != nil else { return }
+        digests[GitHubLog.nowPath] = Self.digest(checkpoint)
     }
 
     private func remember(_ change: (inout Memory) -> Void) {
@@ -254,6 +283,7 @@ public final class PhoneModel {
 
     public func start() {
         guard session == nil else { return }
+        settleRecordings()
         // The day may have changed since the list was shown.
         let oldPlan = plan
         planCache = nil
@@ -351,6 +381,13 @@ public final class PhoneModel {
                 guard let real = answer.real else { continue }
                 _ = add(Change(at: Stamp(answer.at), .nextWeight(answer.exercise, guess: answer.guess, real: real)))
             }
+            let path = GitHubLog.path(for: state.file(app: app, now: now()))
+            if memory.uploaded[path] != nil {
+                remember {
+                    $0.uploaded[path] = nil
+                    $0.toDelete.append(path)
+                }
+            }
         } else {
             guard keep(session, as: state.file(app: app, now: now())) else { return }
         }
@@ -371,8 +408,21 @@ public final class PhoneModel {
             if isLeftOver { memory.leftover.append(file.id) }
             memory.nextTime = file.id
         }
-        workoutEnded(file, state.isRecordedByWatch)
+        if state.finishedByItself && !state.isRecordedByWatch {
+            remember { $0.unrecorded.append(file.id) }
+        } else {
+            workoutEnded(file, state.isRecordedByWatch)
+        }
         return true
+    }
+
+    /// The Watch has been heard since, or another workout starts, so it is clear who recorded the last one.
+    private func settleRecordings() {
+        for id in memory.unrecorded {
+            remember { $0.unrecorded.removeAll { $0 == id } }
+            guard let file = log[id] else { continue }
+            workoutEnded(file, WorkoutState(store.events(of: id))?.isRecordedByWatch ?? false)
+        }
     }
 
     public func closeNextTime() { remember { $0.nextTime = nil } }
@@ -409,6 +459,7 @@ public final class PhoneModel {
                 addLate(new, to: old)
             }
         }
+        settleRecordings()
         if isNew { changed() }
     }
 
@@ -440,11 +491,21 @@ public final class PhoneModel {
         if let saved = log[state.id], let before = WorkoutState(old)?.file(app: saved.app, now: now()), saved != before {
             // It was corrected here since, so take only what is new.
             var merged = saved
+            // Places in the workout shift when an earlier set turns up, which isn't a change to the set.
+            func placeless(_ set: SetRecord?) -> SetRecord? {
+                var set = set
+                set?.order = nil
+                return set
+            }
             for record in file.exercises {
-                for set in record.sets where before[record.slot]?.sets.first(where: { $0.number == set.number }) != set {
+                for set in record.sets where placeless(before[record.slot]?.sets.first { $0.number == set.number }) != placeless(set) {
                     merged[record.slot]?.sets.removeAll { $0.number == set.number }
                     merged[record.slot]?.sets.append(set)
                     merged[record.slot]?.sets.sort { $0.number < $1.number }
+                }
+                for set in record.sets {
+                    guard let index = merged[record.slot]?.sets.firstIndex(where: { $0.number == set.number }) else { continue }
+                    merged[record.slot]!.sets[index].order = set.order
                 }
                 if let old = saved[record.slot] { merged[record.slot]?.settleAnswers(before: old) }
             }
@@ -558,6 +619,7 @@ public final class PhoneModel {
 
     public func closeLeftover(_ workout: UUID) {
         remember { $0.leftover.removeAll { $0 == workout } }
+        saveCheckpoint()
     }
 
     // MARK: - Back pain and photos
@@ -613,8 +675,8 @@ public final class PhoneModel {
             remember {
                 $0.connection = connection
                 $0.problem = nil
-                $0.historyLoaded = false
             }
+            checkedLog = nil
         } catch {
             remember { $0.problem = error as? LogProblem ?? .other("Something went wrong.") }
             return false
@@ -628,53 +690,74 @@ public final class PhoneModel {
     private func load(_ github: GitHubLog, _ connection: GitHubLog.Connection) async throws {
         // Until the first workout, the weights file may still change.
         let needsSettings = !memory.settingsLoaded || log.workouts.isEmpty && session == nil
-        guard needsSettings || !memory.historyLoaded else { return }
+        guard needsSettings || !isUpToDate else { return }
         let settingsData = needsSettings ? try await github.read(GitHubLog.settingsPath, connection) : nil
-        var files: [(path: String, data: Data, workout: WorkoutFile)] = []
-        var changesData: Data?, baseData: Data?
-        let needsHistory = !memory.historyLoaded
+        var found = Found()
+        let needsHistory = !isUpToDate
         if needsHistory {
-            let known = Set(log.workouts.map(GitHubLog.path))
+            let known = Set(log.workouts.map(GitHubLog.path) + memory.toDelete)
             for path in try await github.list(GitHubLog.workoutsPath, connection) where path.hasSuffix(".json") && !known.contains(path) {
                 guard let data = try await github.read(path, connection) else { continue }
-                if let workout = try? JSONDecoder().decode(WorkoutFile.self, from: data) { files.append((path, data, workout)) }
+                if let workout = try? JSONDecoder().decode(WorkoutFile.self, from: data) { found.workouts.append((path, data, workout)) }
             }
-            changesData = try await github.read(GitHubLog.changesPath, connection)
-            baseData = try await github.read(GitHubLog.basePath, connection)
+            found.changes = try await github.read(GitHubLog.changesPath, connection)
+            found.base = try await github.read(GitHubLog.basePath, connection)
+            found.now = try await github.read(GitHubLog.nowPath, connection)
         }
 
-        if needsHistory { guard restore(files, changesData, baseData) else { return } }
-        if needsSettings { adopt(settingsData, isLate: files.isEmpty && baseData == nil) }
+        if needsHistory { guard restore(found) else { return } }
+        if needsSettings { adopt(settingsData, isLate: found.workouts.isEmpty && found.base == nil) }
         updateSessionContext()
         if session == nil { resetToday() }
         changed()
     }
 
-    /// On a new phone, adds what an earlier one saved.
-    private func restore(_ files: [(path: String, data: Data, workout: WorkoutFile)], _ changes: Data?, _ base: Data?) -> Bool {
-        for file in files where log[file.workout.id] == nil {
+    private struct Found {
+        var workouts: [(path: String, data: Data, workout: WorkoutFile)] = []
+        var changes: Data?, base: Data?, now: Data?
+    }
+
+    /// Adds what the log holds and this phone doesn't: on a new phone, after an old backup, or when going back
+    /// to an earlier phone.
+    private func restore(_ found: Found) -> Bool {
+        func decode<Value: Decodable>(_ type: Value.Type, _ data: Data?) -> Value? {
+            data.flatMap { try? JSONDecoder().decode(type, from: $0) }
+        }
+        for file in found.workouts where log[file.workout.id] == nil && file.workout.id != session?.state.id {
             save(file.workout)
             guard log[file.workout.id] != nil else { return false }
         }
-        if let changes, let old = try? JSONDecoder().decode([Change].self, from: changes) {
-            let mine = log.changes.filter { change in !old.contains { $0.id == change.id } }
-            let all = (old + mine).enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element)
-            guard trySaving({ try store.save(all, as: "changes") }) else { return false }
-            log = TrainingLog(settings: log.settings, workouts: log.workouts, changes: all, base: log.base)
-            digests[GitHubLog.changesPath] = Self.digest(all)
+        guard merge(changes: decode([Change].self, found.changes) ?? []) else { return false }
+
+        // The rules go on from the latest checkpoint. The running one only matters if it was made by other rules.
+        var candidates = [log.base, decode(Checkpoint.self, found.base)].compactMap { $0 }
+        if let last = decode(Checkpoint.self, found.now), last.program != program || last.logic != logic {
+            candidates.append(last.updated())
         }
-        if let base, let old = try? JSONDecoder().decode(Checkpoint.self, from: base) {
-            guard trySaving({ try store.save(old, as: "rules-start") }) else { return false }
-            log.base = old
-            digests[GitHubLog.basePath] = Self.digest(old)
+        if let latest = candidates.max(by: { $0.through < $1.through }), latest != log.base {
+            guard trySaving({ try store.save(latest, as: "rules-start") }) else { return false }
+            log.base = latest
+            digests[GitHubLog.basePath] = Self.digest(latest)
         }
         remember { memory in
-            memory.historyLoaded = true
-            for file in files { memory.uploaded[file.path] = Self.digest(file.data) }
-            if let base { memory.uploaded[GitHubLog.basePath] = Self.digest(base) }
-            if let changes { memory.uploaded[GitHubLog.changesPath] = Self.digest(changes) }
+            for file in found.workouts { memory.uploaded[file.path] = Self.digest(file.data) }
+            if let base = found.base { memory.uploaded[GitHubLog.basePath] = Self.digest(base) }
+            if let changes = found.changes { memory.uploaded[GitHubLog.changesPath] = Self.digest(changes) }
+            if let now = found.now { memory.uploaded[GitHubLog.nowPath] = Self.digest(now) }
         }
-        return memory.historyLoaded
+        checkedLog = now()
+        return true
+    }
+
+    /// Adds changes made on another phone.
+    private func merge(changes other: [Change]) -> Bool {
+        let known = Set(log.changes.map(\.id)), new = other.filter { !known.contains($0.id) }
+        guard !new.isEmpty else { return true }
+        let all = (log.changes + new).enumerated().sorted { ($0.element.at, $0.offset) < ($1.element.at, $1.offset) }.map(\.element)
+        guard trySaving({ try store.save(all, as: "changes") }) else { return false }
+        log = TrainingLog(settings: log.settings, workouts: log.workouts, changes: all, base: log.base)
+        digests[GitHubLog.changesPath] = Self.digest(all)
+        return true
     }
 
     /// - Parameter isLate: the workouts so far were done without these settings.
@@ -689,7 +772,7 @@ public final class PhoneModel {
                 var base = if let session {
                     log.checkpoint(program: program, logic: logic, before: Stamp(session.state.beginning.time))
                 } else {
-                    log.checkpoint(program: program, logic: logic, now: Stamp(now()))
+                    log.checkpoint(program: program, logic: logic)
                 }
                 base.coach = base.coach.adopting(settings)
                 try store.save(base, as: "rules-start")
@@ -725,7 +808,11 @@ public final class PhoneModel {
         let github = GitHubLog(key: key, http: http)
         do {
             try await load(github, connection)
-            guard memory.historyLoaded else { return }
+            guard isUpToDate else { return }
+            for path in memory.toDelete {
+                try await github.delete(path, message: "Deleted workout", connection)
+                remember { $0.toDelete.removeAll { $0 == path } }
+            }
             // Again until nothing is waiting, because something may change meanwhile.
             while let next = nextUpload() {
                 try await github.write(next.data, to: next.path, message: next.message, connection)
@@ -751,6 +838,10 @@ public final class PhoneModel {
         }
         if isWaiting(GitHubLog.basePath), let base = log.base, let data = try? WorkoutFile.encoder.encode(base) {
             return (GitHubLog.basePath, data, "Start of new rules")
+        }
+        // Last, because it covers everything before it.
+        if isWaiting(GitHubLog.nowPath), let data = store.data(of: "rules-now") {
+            return (GitHubLog.nowPath, data, "Where the rules stand")
         }
         return nil
     }

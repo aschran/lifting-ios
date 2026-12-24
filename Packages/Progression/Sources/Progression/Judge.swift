@@ -67,6 +67,8 @@ struct Judge {
                 track.weight = nil
                 track.restartCount()
                 track.tooHeavy = times
+                let wasHeavy = allSets.last!.reps < bottom || (allSets.last!.repsLeft ?? intendedLeft) < intendedLeft
+                track.tried = wasHeavy ? weights.about(0.9, of: chosen) : chosen
                 track.reason = "No set showed the right weight yet: at least \(bottom) reps with \(intendedLeft) left."
                 return
             }

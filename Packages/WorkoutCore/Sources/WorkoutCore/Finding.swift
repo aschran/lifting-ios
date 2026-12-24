@@ -49,7 +49,7 @@ public enum Finding {
         func rounded(_ weight: Double) -> Double { max(lightest(exercise), (weight / step).rounded(.down) * step) }
 
         guard let last = sets.last else {
-            let start = old.map { rounded($0 * 0.7) } ?? lightStart(exercise)
+            let start = target.lastTried ?? old.map { rounded($0 * 0.7) } ?? lightStart(exercise)
             return Suggestion(weight: start, why: "Start light. This is a guess, so change it if it looks wrong.")
         }
         let left = last.repsLeft ?? target.repsLeft

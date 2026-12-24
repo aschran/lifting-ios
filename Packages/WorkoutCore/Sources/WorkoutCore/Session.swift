@@ -251,9 +251,9 @@ extension TrainingLog {
     /// As it was before a workout that started then. Hand-set weights since are kept apart.
     public func context(before started: Stamp) -> RulesContext {
         let earlier = TrainingLog(settings: settings, workouts: workouts.filter { $0.started < started },
-                                  changes: changes.filter { $0.at < started }, base: base)
+                                  changes: changes.filter { $0.at <= started }, base: base)
         return RulesContext(settings: settings, entries: earlier.entries,
-                            later: changes.filter { $0.at >= started }.map(\.entry), base: base?.coach)
+                            later: changes.filter { $0.at > started }.map(\.entry), base: base?.coach)
     }
 
     /// Questions left from a finished workout.

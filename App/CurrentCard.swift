@@ -100,7 +100,7 @@ struct CurrentCard: View {
                     .size(56, .bold).monospacedDigit()
                     .foregroundStyle(isOver ? Paint.green : Paint.blue)
                     .frame(maxWidth: .infinity)
-                startButtons(isEarly: !isOver, isLocked: now < rest.lockedUntil)
+                startButtons(isEarly: !isOver, isLocked: rest.isLocked(at: now))
             }
         }
     }

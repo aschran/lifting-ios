@@ -21,7 +21,7 @@ public struct Change: Codable, Equatable, Identifiable, Sendable {
 
     var entry: LogEntry {
         switch kind {
-        case .backPain(let day): .backPain(began: day)
+        case .backPain(let day): .backPain(began: day, reported: at.day)
         case .weight(let slot, let exercise, let weight): .weightSet(at.day, slot, exercise, weight)
         case .nextWeight(let exercise, let guess, let real): .weightCorrected(at.day, exercise, guess: guess, real: real)
         }
@@ -124,10 +124,10 @@ public struct TrainingLog: Equatable, Sendable {
 
     /// In the order things happened.
     public var entries: [LogEntry] {
-        let all = workouts.map { (at: $0.started, isChange: 0, entries: $0.entries) }
-            + changes.map { (at: $0.at, isChange: 1, entries: [$0.entry]) }
+        let all = workouts.map { (at: $0.started, order: 1, entries: $0.entries) }
+            + changes.map { (at: $0.at, order: 0, entries: [$0.entry]) }
         return all.filter { entry in base.map { entry.at > $0.through } ?? true }.enumerated()
-            .sorted { ($0.element.at, $0.element.isChange, $0.offset) < ($1.element.at, $1.element.isChange, $1.offset) }
+            .sorted { ($0.element.at, $0.element.order, $0.offset) < ($1.element.at, $1.element.order, $1.offset) }
             .flatMap(\.element.entries)
     }
 
@@ -135,15 +135,15 @@ public struct TrainingLog: Equatable, Sendable {
         base.map { Coach(continuing: $0.coach, log: entries) } ?? Coach(settings: settings, log: entries)
     }
 
-    /// Just before a workout that is going on.
+    /// Just before a workout, and before weights set by hand for that day.
     func checkpoint(program: String, logic: Int, before started: Stamp) -> Checkpoint {
         Checkpoint(program: program, logic: logic, targets: Checkpoint.currentTargets,
-                   through: Stamp(started.date - 1), coach: context(before: started).coach(adding: []))
+                   through: Stamp(started.date - 2), coach: context(before: Stamp(started.date - 1)).coach(adding: []))
     }
 
-    /// Now, for a later change of program.
-    func checkpoint(program: String, logic: Int, now: Stamp) -> Checkpoint {
-        let latest = [now, workouts.last?.started, changes.map(\.at).max(), base?.through].compactMap { $0 }.max()!
+    /// With everything so far, for a later change of program.
+    func checkpoint(program: String, logic: Int) -> Checkpoint {
+        let latest = [workouts.last?.started, changes.map(\.at).max(), base?.through].compactMap { $0 }.max() ?? Stamp(.distantPast)
         return Checkpoint(program: program, logic: logic, targets: Checkpoint.currentTargets, through: latest, coach: coach)
     }
 
@@ -163,7 +163,7 @@ public struct TrainingLog: Equatable, Sendable {
             if isBack && other.backHurts == true { return true }
         }
         return changes.contains { change in
-            guard change.at >= workout.started else { return false }
+            guard change.at > workout.started else { return false }
             return switch change.kind {
             case .weight(slot, exercise, _): true
             case .backPain: isBack

@@ -1,8 +1,13 @@
 /// The weights an exercise can really be loaded with, in pounds, lightest first.
-public struct Weights: Equatable, Codable, Sendable {
+public struct Weights: Equatable, Sendable {
     public private(set) var all: [Double]
     /// Those that are certain. The rest are guesses from a usual step.
     private(set) var known: Set<Double>
+
+    init(all: [Double], known: Set<Double>) {
+        self.all = all
+        self.known = known
+    }
 
     public init(_ weights: [Double]) {
         all = Set(weights).sorted()

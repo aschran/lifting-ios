@@ -11,6 +11,7 @@
 - GitHub drops a job when no Mac is free for about 15 minutes. `retry.yml` starts it again, for up to about two days. It only acts on runs that failed for that reason.
 - `CI` doesn't run after a merge, so merge only commits that passed.
 - See the screens by opening the `screenshots` artifact on a CI run. Each comes from a scene in `Shared/Demo.swift`, opened with the launch argument `-demo name`.
+- A new field in anything saved to a file must be optional or have a fallback when reading. Otherwise the next version can't read what the last one saved.
 - Keep logic in the packages, where Linux can test it. Screens only show it.
 - On Linux, `swiftc -frontend -parse File.swift` finds syntax errors in screen code, but not type errors.
 - Every push to `main` that changes more than Markdown uploads a TestFlight build. The workflow can also be started by hand. TestFlight builds expire after 90 days.

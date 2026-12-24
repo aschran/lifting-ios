@@ -54,7 +54,7 @@ extension PhoneModel {
         switch state.phase {
         case .running(let running): result.mode = .lifting(start: running.start)
         case .rest(let rest):
-            result.mode = .resting(start: rest.start, end: rest.end, isLocked: now() < rest.lockedUntil)
+            result.mode = .resting(start: rest.start, end: rest.end, isLocked: rest.isLocked(at: now()))
             if let fix = popUpFix, let done = state[fix.ref.slot] {
                 result.mode = .fixing(restEnd: rest.end)
                 result.title = "Fix last set"

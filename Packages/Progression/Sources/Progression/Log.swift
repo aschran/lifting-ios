@@ -93,7 +93,9 @@ public struct Workout: Equatable, Codable, Sendable {
 public enum LogEntry: Equatable, Codable, Sendable {
     case workout(Workout)
     /// Lower back pain noticed outside a workout, on the day it started.
-    case backPain(began: CalendarDay)
+    /// - Parameter reported: when it was said, if that was later. The day it began decides about the four weeks.
+    ///   Squats and hip extensions restart lighter from the report, so workouts in between don't undo that.
+    case backPain(began: CalendarDay, reported: CalendarDay? = nil)
     /// A weight set by hand outside a workout.
     case weightSet(CalendarDay, Slot, Exercise, Double)
     /// The answer to `NextWeightQuestion`, or a suggested weight that doesn't exist and the nearest real one. The whole log is judged again with
@@ -106,7 +108,8 @@ public enum LogEntry: Equatable, Codable, Sendable {
     public var day: CalendarDay {
         switch self {
         case .workout(let workout): workout.day
-        case .backPain(let day), .weightSet(let day, _, _, _), .weightCorrected(let day, _, _, _),
+        case .backPain(let began, let reported): max(began, reported ?? began)
+        case .weightSet(let day, _, _, _), .weightCorrected(let day, _, _, _),
              .fourthSetsAnswer(let day, _): day
         }
     }
