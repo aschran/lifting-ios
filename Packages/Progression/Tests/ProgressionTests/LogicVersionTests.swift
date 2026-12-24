@@ -5,7 +5,7 @@ import Testing
 @Suite struct LogicVersion {
     /// If the test fails because the rules were changed on purpose, raise `Program.logicVersion` and put the
     /// new numbers here. Without that, everyone's old workouts would be judged again.
-    static let expected = (version: 1, fingerprint: 11_052_800_330_506_187_207 as UInt64)
+    static let expected = (version: 1, fingerprint: 9_752_016_801_091_971_824 as UInt64)
 
     @Test func raisedWheneverResultsChange() {
         var state: UInt64 = 42
@@ -16,7 +16,7 @@ import Testing
         var fingerprint: UInt64 = 0xcbf2_9ce4_8422_2325
         func add(_ text: String) { for byte in text.utf8 { fingerprint = (fingerprint ^ UInt64(byte)) &* 0x100_0000_01b3 } }
 
-        for _ in 0..<12 {
+        for _ in 0..<36 {
             var settings = Settings(repeatedPain: [.crunch: .drop, .facePull: .restart(at: 35)])
             for rules in Program.slots {
                 settings.startingWeights[.init(rules.slot, rules.exercise)] = rules.exercise.isBodyweight ? 0 : Double(random(12...40) * 5)
@@ -24,16 +24,18 @@ import Testing
             }
             var log: [LogEntry] = [], day = start
             for _ in 0..<40 {
-                day = day + (random(1...30) == 1 ? random(22...70) : random(1...3))
+                day = day + (random(1...12) == 1 ? [random(18...24), random(52...58)][random(0...1)] : random(1...3))
                 let plan = Coach(settings: settings, log: log).plan(on: day)
                 var workout = Workout(day, plan.letter, sets: [], backHurts: plan.asksAboutBack ? random(1...4) == 1 : nil)
                 for slot in plan.slots {
                     guard let todo = slot.prescription else { continue }
                     let weight = todo.weight ?? Double(random(8...20) * 5)
-                    let lighter = random(1...20) == 1 ? max(0, weight - 20) : weight
+                    // Some days go badly, and going lighter partway is common then.
+                    let isBadDay = random(1...6) == 1
+                    let lighter = random(1...(isBadDay ? 3 : 20)) == 1 ? max(0, weight - 20) : weight
                     for number in 0..<todo.sets where random(1...25) > 1 {
                         workout.sets.append(LoggedSet(slot.slot, todo.exercise, weight: number == 0 ? weight : lighter,
-                                                      reps: max(0, todo.reps.upperBound - random(0...3)), repsLeft: random(0...4)))
+                                                      reps: max(0, todo.reps.upperBound - random(isBadDay ? 3...8 : 0...3)), repsLeft: random(0...4)))
                     }
                     if lighter != weight { workout.handChanges.append(HandChange(slot.slot, todo.exercise, random(1...2) == 1 ? .todayOnly : .fromNowOn)) }
                     if random(1...40) == 1 {
@@ -42,6 +44,7 @@ import Testing
                     }
                 }
                 log.append(.workout(workout))
+                for slot in plan.slots { add("\(slot.prescription?.weight ?? -1),") }
                 if random(1...40) == 1 { log.append(.backPain(began: day)) }
             }
             let coach = Coach(settings: settings, log: log)
