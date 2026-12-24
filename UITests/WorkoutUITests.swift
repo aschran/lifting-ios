@@ -129,7 +129,7 @@ final class WorkoutUITests: XCTestCase {
         XCTAssertTrue(app.buttons["start-set"].waitForExistence(timeout: 10))
         Thread.sleep(forTimeInterval: 2)
         XCUIDevice.shared.press(.home)
-        Thread.sleep(forTimeInterval: 3)
+        Thread.sleep(forTimeInterval: 10)
         picture("island-closed")
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5)
@@ -147,6 +147,10 @@ final class WorkoutUITests: XCTestCase {
         tapHere("2 reps in reserve, target", then: "island-saved")
         tapHere("Fix last set", then: "island-fix")
         tapHere("1 reps in reserve", then: "island-fixed")
+        // Closes it.
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
+        Thread.sleep(forTimeInterval: 5)
+        picture("island-closed-again")
         app.activate()
         sees(app, "8 reps · 1 RIR")
     }

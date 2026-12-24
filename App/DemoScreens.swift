@@ -2,7 +2,7 @@
 import SwiftUI
 import WorkoutCore
 
-/// Every state of the pop-up at its real size. A test also holds the real one open.
+/// Every state of the pop-up at about its real size. A test also holds the real one open.
 struct PopUpGallery: View {
     /// The ones that don't fit on the first picture.
     let isSecond: Bool
@@ -31,6 +31,7 @@ struct PopUpGallery: View {
                         PopUpExpanded(popUp: all[index].0, isOver: all[index].1)
                     }
                     .padding(.horizontal, 16)
+                    .padding(.top, 14)
                     .frame(width: 371, height: 160, alignment: .top).background(PopUpPaint.back, in: .rect(cornerRadius: 40)).clipped()
                 }
                 if isSecond {
