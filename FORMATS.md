@@ -47,3 +47,16 @@ The app loads this once, when it is first connected. A mistake in it is shown in
 - `rulesUse`: the original values of a workout corrected after something newer had already changed the weight. The rules keep using these.
 - `endedEarly` gives the reason. `endedByItself` means nobody tapped Finish.
 - Heart rate is never saved here. It stays in Apple Health.
+
+## Changing the program or the rules later
+
+After every workout the app saves a checkpoint of where each exercise stands: weight, counts, comebacks, breaks and known machine weights. When a new version of the app has another `Program.version` or `Program.logicVersion`, it goes on from the last checkpoint. So nobody's old workouts are judged again.
+
+- **Raise `Program.logicVersion`** with any change to how workouts are judged, even a bug fix. `LogicVersionTests` fails until you do.
+- **Raise `Program.version`** with any change to `PROGRAM.md`.
+- An exercise whose sets, rep range or reps to leave changed restarts its counts, and keeps its weight, pain history and known machine weights.
+- A new exercise starts with "find a weight".
+- **Never delete an exercise or slot from the code,** even when the program drops it, because old files and checkpoints name it. Take it out of `Program.slots` only.
+- After a change, correcting a workout from before it no longer changes a weight.
+
+`rules-start.json` holds `program`, `logic`, `targets` (each line's sets and reps then), `through` (everything up to that time is included) and `coach` (the state itself, which only the app reads).

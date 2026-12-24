@@ -73,9 +73,28 @@ public struct Change: Codable, Equatable, Identifiable, Sendable {
 /// one of these, so workouts done under the old rules are never judged again.
 public struct Checkpoint: Codable, Equatable, Sendable {
     public var program: String
+    /// `Program.logicVersion`
+    public var logic: Int
+    /// Sets, reps and reps to leave of every line at the time: "4 x 5-8, 2 left"
+    public var targets: [String: String]
     /// Everything up to and including then is already in it.
     public var through: Stamp
     public var coach: Coach
+
+    static var currentTargets: [String: String] {
+        Dictionary(uniqueKeysWithValues: Program.slots.map { rules in
+            let other = rules.replacementReps.map { ", replacement \($0.lowerBound)-\($0.upperBound)" } ?? ""
+            return (rules.slot.rawValue, "\(rules.sets) x \(rules.reps.lowerBound)-\(rules.reps.upperBound), \(rules.repsLeft) left\(other)")
+        })
+    }
+
+    /// For a program or logic that isn't the one it was made with.
+    func updated() -> Checkpoint {
+        let changed = Program.slots.map(\.slot).filter { targets[$0.rawValue] != Self.currentTargets[$0.rawValue] }
+        var copy = self
+        copy.coach = coach.movingToNewProgram(changed: Set(changed))
+        return copy
+    }
 }
 
 /// Everything the next weights depend on.
@@ -117,9 +136,9 @@ public struct TrainingLog: Equatable, Sendable {
     }
 
     /// Now, for a later change of program.
-    func checkpoint(program: String, now: Stamp) -> Checkpoint {
+    func checkpoint(program: String, logic: Int, now: Stamp) -> Checkpoint {
         let latest = [now, workouts.last?.started, changes.map(\.at).max(), base?.through].compactMap { $0 }.max()!
-        return Checkpoint(program: program, through: latest, coach: coach)
+        return Checkpoint(program: program, logic: logic, targets: Checkpoint.currentTargets, through: latest, coach: coach)
     }
 
     /// Whether something newer has already changed this exercise's weight, so that correcting an old

@@ -101,6 +101,34 @@ import Testing
         #expect(new.phone.waiting == 0)
     }
 
+    @Test func aFixInTheLogicAlsoGoesOnFromTheCheckpoint() throws {
+        let gym = try Gym()
+        goodBench(gym)
+        let before = gym.phone.log.coach
+        gym.restartPhone(logic: 99)
+        #expect(gym.phone.log.entries.isEmpty)
+        #expect(gym.phone.log.coach == before)
+    }
+
+    @Test func aChangedRangeRestartsOnlyThatExercisesCount() throws {
+        let gym = try Gym()
+        goodBench(gym)
+        var old = gym.phone.log.checkpoint(program: "1.0", logic: 1, now: Stamp(gym.time))
+        old.targets["benchB"] = "4 x 4-6, 2 left"
+        let next = old.updated().coach
+        let good = LogEntry.workout(Workout(gym.phone.today, .b, sets: [8, 7, 7, 7].map {
+            LoggedSet(.benchB, .bench, weight: 185, reps: $0, repsLeft: 2)
+        }))
+        func weight(_ coach: Coach, _ log: [LogEntry]) -> Double? {
+            Coach(continuing: coach, log: log).plan(for: .benchB, on: gym.phone.today + 1).prescription?.weight
+        }
+        #expect(weight(old.coach, [good]) == 190)
+        #expect(weight(next, [good]) == 185)
+        #expect(weight(next, [good, good]) == 190)
+        old.targets = Checkpoint.currentTargets
+        #expect(weight(old.updated().coach, [good]) == 190)
+    }
+
     @Test func settingsThatArriveLateCountFromThen() async throws {
         let gym = try Gym(Settings())
         gym.skipTo(.a)

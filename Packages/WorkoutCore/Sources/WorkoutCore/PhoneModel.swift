@@ -63,6 +63,7 @@ public final class PhoneModel {
     @ObservationIgnored private let http: any HTTP
     @ObservationIgnored private let app: String
     @ObservationIgnored private let program: String
+    @ObservationIgnored private let logic: Int
     @ObservationIgnored public let now: () -> Date
     @ObservationIgnored private var digests: [String: String] = [:]
     @ObservationIgnored private var watchEvents: [UUID: Int] = [:]
@@ -71,12 +72,13 @@ public final class PhoneModel {
     @ObservationIgnored private var planCache: (day: CalendarDay, letter: Letter, plan: WorkoutPlan)?
 
     public init(store: FileStore, keys: any KeyKeeper, http: any HTTP = Internet(), app: String,
-                program: String = Program.version, now: @escaping () -> Date = Date.init) {
+                program: String = Program.version, logic: Int = Program.logicVersion, now: @escaping () -> Date = Date.init) {
         self.store = store
         self.keys = keys
         self.http = http
         self.app = app
         self.program = program
+        self.logic = logic
         self.now = now
         let saved = store.workouts()
         let settings = store.load(Settings.self, from: "settings") ?? Settings()
@@ -85,10 +87,11 @@ public final class PhoneModel {
         memory = store.load(Memory.self, from: "memory") ?? Memory()
         unreadableFiles = saved.unreadable
         letter = .a
-        // The program changed with this version of the app: go on from where the old one left off.
-        if let last = store.load(Checkpoint.self, from: "rules-now"), last.program != program {
-            _ = trySaving { try store.save(last, as: "rules-start") }
-            log.base = last
+        // The program or its logic changed with this version of the app: go on from where the old one left off.
+        if let last = store.load(Checkpoint.self, from: "rules-now"), last.program != program || last.logic != logic {
+            let base = last.updated()
+            _ = trySaving { try store.save(base, as: "rules-start") }
+            log.base = base
         }
         letter = log.coach.nextLetter
         resume()
@@ -149,7 +152,7 @@ public final class PhoneModel {
     /// workout, which is judged when it ends.
     private func saveCheckpoint() {
         guard session == nil else { return }
-        let checkpoint = log.checkpoint(program: program, now: Stamp(now()))
+        let checkpoint = log.checkpoint(program: program, logic: logic, now: Stamp(now()))
         try? store.save(checkpoint, as: "rules-now")
     }
 
@@ -600,7 +603,7 @@ public final class PhoneModel {
                     guard trySaving({ try store.save(settings, as: "settings") }) else { return }
                     if !log.workouts.isEmpty || session != nil {
                         // Too late to start with them, so they count from here.
-                        var base = log.checkpoint(program: program, now: Stamp(session?.state.beginning.time.addingTimeInterval(-1) ?? now()))
+                        var base = log.checkpoint(program: program, logic: logic, now: Stamp(session?.state.beginning.time.addingTimeInterval(-1) ?? now()))
                         base.coach = base.coach.adopting(settings)
                         try store.save(base, as: "rules-start")
                         log.base = base

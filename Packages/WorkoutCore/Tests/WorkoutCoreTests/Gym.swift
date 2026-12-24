@@ -45,8 +45,8 @@ final class Gym {
 
     deinit { try? FileManager.default.removeItem(at: folder) }
 
-    func restartPhone(program: String = Program.version) {
-        phone = PhoneModel(store: try! FileStore(folder.appending(path: "phone")), keys: keys, http: github, app: "test", program: program,
+    func restartPhone(program: String = Program.version, logic: Int = Program.logicVersion) {
+        phone = PhoneModel(store: try! FileStore(folder.appending(path: "phone")), keys: keys, http: github, app: "test", program: program, logic: logic,
                            now: { [unowned self] in MainActor.assumeIsolated { self.time } })
         sent = (nil, nil)
         phone.changed = { [unowned self] in self.sync() }

@@ -65,16 +65,42 @@ public struct Coach: Equatable, Codable, Sendable {
         for rules in Program.slots {
             for exercise in [rules.exercise, rules.replacement].compactMap({ $0 }) {
                 let key = Key(rules.slot, exercise)
-                let start = settings.startingWeights[key] ?? (exercise == .hipExtension ? 0 : nil)
-                var track = Track(weight: start, reason: start == nil ? "No weight yet." : "Starting weight.")
-                if exercise == .hipExtension {
-                    track.slowStart = 3
-                    track.reason = "Bodyweight for the first three workouts, however easy."
-                }
-                tracks[key] = track
+                tracks[key] = Self.newTrack(key, settings)
             }
         }
         replay(log)
+    }
+
+    private static func newTrack(_ key: Key, _ settings: Settings) -> Track {
+        let start = settings.startingWeights[key] ?? (key.exercise == .hipExtension ? 0 : nil)
+        var track = Track(weight: start, reason: start == nil ? "No weight yet." : "Starting weight.")
+        if key.exercise == .hipExtension {
+            track.slowStart = 3
+            track.reason = "Bodyweight for the first three workouts, however easy."
+        }
+        return track
+    }
+
+    /// Ready for a changed program. Exercises with other sets, reps or reps to leave restart their counts,
+    /// because good workouts under the old range don't earn an increase under the new one. They keep their
+    /// weight and pain history. New exercises start from the beginning.
+    public func movingToNewProgram(changed: Set<Slot>) -> Coach {
+        var copy = self
+        for exercise in Exercise.allCases where copy.weights[exercise] == nil {
+            copy.weights[exercise] = settings.weights[exercise] ?? exercise.usualWeights
+        }
+        for rules in Program.slots {
+            for exercise in [rules.exercise, rules.replacement].compactMap({ $0 }) {
+                let key = Key(rules.slot, exercise)
+                if copy.tracks[key] == nil { copy.tracks[key] = Self.newTrack(key, settings) }
+                guard changed.contains(rules.slot) else { continue }
+                copy.tracks[key]!.restartCount()
+                copy.tracks[key]!.nextWeightQuestion = nil
+                copy.tracks[key]!.lastReps = []
+                copy.tracks[key]!.declines = 0
+            }
+        }
+        return copy
     }
 
     /// Goes on from an earlier result, without judging what led to it again. Used when the program changes,
