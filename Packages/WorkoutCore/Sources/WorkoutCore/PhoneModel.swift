@@ -129,6 +129,7 @@ public final class PhoneModel {
         for workout in log.workouts { digests[GitHubLog.path(for: workout)] = Self.digest(workout) }
         if !log.changes.isEmpty { digests[GitHubLog.changesPath] = Self.digest(log.changes) }
         if let base = log.base { digests[GitHubLog.basePath] = Self.digest(base) }
+        if let now = store.data(of: "rules-now") { digests[GitHubLog.nowPath] = Self.digest(now) }
         resetToday()
         if let state = session?.state, let running = state.running { draftReps = state[running.ref.slot]?.usualReps ?? 0 }
         verdict = Verdict(session, now: now())
@@ -894,7 +895,12 @@ public final class PhoneModel {
                 remember { $0.toDelete.removeAll { $0 == path } }
             }
             // Again until nothing is waiting, because something may change meanwhile.
+            var last: (path: String, digest: String)?
             while let next = nextUpload() {
+                // The same thing twice in a row would go on for ever.
+                let digest = Self.digest(next.data)
+                if let last, last == (next.path, digest) { break }
+                last = (next.path, digest)
                 try await github.write(next.data, to: next.path, message: next.message, connection)
                 remember {
                     $0.uploaded[next.path] = Self.digest(next.data)

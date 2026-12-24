@@ -9,6 +9,8 @@ enum SkipWhat: Hashable {
 struct Hurting: Hashable {
     var place: Pain.Place
     var weight: Double
+    /// The set that hurt, if it was reported there.
+    var set: Int?
 }
 
 /// Everything that slides up from the bottom.
@@ -194,7 +196,7 @@ private struct WeightSheet: View {
             }
             Pad.big("Use \(exercise.shortLabel(new)) for \(sets(line))") {
                 if let hurting {
-                    host.phone.perform(.hurt(slot, exercise, hurting.place, .wentLighter, weight: hurt))
+                    host.phone.perform(.hurt(slot, exercise, hurting.place, .wentLighter, weight: hurt, set: hurting.set))
                 }
                 host.phone.perform(.changedWeight(slot, new))
                 host.sheet = nil
@@ -421,7 +423,7 @@ private struct HurtsSheet: View {
                 } else {
                     Text("What do you want to do?").size(16, .bold)
                     if !(exercise.isBodyweight && line.weight == 0) {
-                        Pad("Go lighter", detail: "Then pick a weight") { host.sheet = .weight(line.slot, hurting: Hurting(place: place, weight: weight(line))) }
+                        Pad("Go lighter", detail: "Then pick a weight") { host.sheet = .weight(line.slot, hurting: Hurting(place: place, weight: weight(line), set: ref?.number)) }
                     }
                     Pad("Use a shorter range", detail: "Same weight") {
                         hurt(line, place, .shorterRange)
@@ -444,7 +446,7 @@ private struct HurtsSheet: View {
             Pad("Switch to \(name)", detail: label(replacement), look: .go) { change(line, .lowerBack) }
             Pad("They hurt too, skip them") {
                 host.sheet = nil
-                host.phone.perform(.hurt(line.slot, line.exercise, .lowerBack, .switched, weight: weight(line)))
+                host.phone.perform(.hurt(line.slot, line.exercise, .lowerBack, .switched, weight: weight(line), set: ref?.number))
                 host.phone.perform(.hurt(line.slot, replacement.exercise, .lowerBack, .stopped, weight: replacement.weight))
             }
         } else {
@@ -472,7 +474,7 @@ private struct HurtsSheet: View {
     private func hurt(_ line: WorkoutState.Line, _ place: Pain.Place, _ response: PainResponse) {
         let weight = weight(line)
         host.sheet = nil
-        host.phone.perform(.hurt(line.slot, line.exercise, place, response, weight: weight))
+        host.phone.perform(.hurt(line.slot, line.exercise, place, response, weight: weight, set: ref?.number))
     }
 
     private func weight(_ line: WorkoutState.Line) -> Double {
@@ -495,7 +497,7 @@ private struct HurtAfterwardsSheet: View {
             Pad("Save", look: .go) {
                 guard let place else { return }
                 host.sheet = nil
-                host.phone.perform(.hurt(ref.slot, done.exercise, place, .afterwards, weight: done.weight))
+                host.phone.perform(.hurt(ref.slot, done.exercise, place, .afterwards, weight: done.weight, set: ref.number))
                 host.say("Noted. It counts for next time.")
             }
             .disabled(place == nil)

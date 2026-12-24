@@ -66,6 +66,8 @@ public struct ExerciseRecord: Codable, Equatable, Sendable, Identifiable {
         public var place: Pain.Place
         public var response: PainResponse
         public var weight: Double?
+        /// The number of the set that hurt.
+        public var set: Int?
     }
 
     public enum FeltFine: String, Codable, Sendable { case yes, no, notTried }
@@ -156,7 +158,7 @@ extension WorkoutState {
                     bonus: number > line.normalSets ? true : nil, note: set.note.isEmpty ? nil : set.note)
             },
             pain: line.pains.map {
-                .init(exercise: $0.exercise, place: $0.place, response: $0.response, weight: $0.weight)
+                .init(exercise: $0.exercise, place: $0.place, response: $0.response, weight: $0.weight, set: $0.set)
             },
             lighterWeight: [], changedWeight: [])
 
@@ -265,7 +267,10 @@ extension WorkoutFile {
                 mine.sets.append(set)
             }
             mine.sets.sort { $0.number < $1.number }
-            for pain in theirs.pain where !mine.pain.contains(pain) { mine.pain.append(pain) }
+            for pain in theirs.pain where !mine.pain.contains(where: {
+                // Its weight may have been corrected here.
+                $0 == pain || $0.set != nil && ($0.set, $0.exercise, $0.place, $0.response) == (pain.set, pain.exercise, pain.place, pain.response)
+            }) { mine.pain.append(pain) }
             for lighter in theirs.lighterWeight where !mine.lighterWeight.contains(where: { $0.exercise == lighter.exercise }) {
                 mine.lighterWeight.append(lighter)
             }

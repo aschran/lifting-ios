@@ -202,11 +202,12 @@ public struct TrainingLog: Equatable, Sendable {
 }
 
 extension ExerciseRecord {
-    /// If a set that was corrected had the weight that hurt, it really hurt at the lighter one.
+    /// If the set that hurt had another weight than it was logged with, that is the weight that hurt.
     fileprivate mutating func correctPain(before old: ExerciseRecord) {
-        for set in old.sets {
-            guard let was = set.weight, let now = sets.first(where: { $0.number == set.number })?.weight, now < was else { continue }
-            for index in pain.indices where pain[index].exercise == set.exercise && pain[index].weight == was { pain[index].weight = now }
+        for index in pain.indices {
+            guard let number = pain[index].set, let now = sets.first(where: { $0.number == number })?.weight,
+                  now != old.sets.first(where: { $0.number == number })?.weight else { continue }
+            pain[index].weight = now
         }
     }
 

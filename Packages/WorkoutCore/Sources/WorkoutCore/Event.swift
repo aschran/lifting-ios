@@ -114,7 +114,8 @@ public enum Action: Equatable, Codable, Sendable {
     /// For the remaining sets.
     case changedWeight(Slot, Double)
     case replaced(Slot)
-    case hurt(Slot, Exercise, Pain.Place, PainResponse, weight: Double?)
+    /// - Parameter set: the number of the set that hurt. Without it, the last one done at that weight.
+    case hurt(Slot, Exercise, Pain.Place, PainResponse, weight: Double?, set: Int? = nil)
     case ordered([Station])
     case putOrderBack
     /// Do one set of this exercise next, then return to the plan. `nil` goes back at once.

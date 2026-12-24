@@ -24,6 +24,8 @@ public struct WorkoutState: Equatable, Sendable {
         public var place: Pain.Place
         public var response: PainResponse
         public var weight: Double?
+        /// The number of the set that hurt, if there was one.
+        public var set: Int?
         public var at: Date
     }
 
@@ -237,6 +239,8 @@ public struct WorkoutState: Equatable, Sendable {
                 }
             }
             beforeRun = nil
+            // That set was the only reason not to switch yet.
+            spareTheBack()
             return
         case .reassigned(let ref):
             guard running != nil, self[ref.slot]?.isResolved(ref.number) == false else { return }
@@ -259,10 +263,10 @@ public struct WorkoutState: Equatable, Sendable {
             isLogging = true
         case .corrected(let ref, let weight, let reps, let repsLeft):
             guard var set = self[ref.slot]?.sets[ref.number]?.performance else { return }
-            // If it hurt at that weight, it really hurt at the lighter one.
+            // The weight that hurt was a slip too.
             for index in self[ref.slot]!.pains.indices
-            where self[ref.slot]!.pains[index].exercise == set.exercise && self[ref.slot]!.pains[index].weight == set.weight {
-                self[ref.slot]!.pains[index].weight = min(weight, set.weight)
+            where self[ref.slot]!.pains[index].exercise == set.exercise && self[ref.slot]!.pains[index].set == ref.number {
+                self[ref.slot]!.pains[index].weight = weight
             }
             set.weight = weight
             set.reps = reps
@@ -295,8 +299,10 @@ public struct WorkoutState: Equatable, Sendable {
         case .replaced(let slot):
             replace(slot)
             isManual = true
-        case .hurt(let slot, let exercise, let place, let response, let weight):
-            hurt(slot, PainReport(exercise: exercise, place: place, response: response, weight: weight, at: event.at))
+        case .hurt(let slot, let exercise, let place, let response, let weight, let number):
+            let last = running?.ref.slot == slot ? running?.ref.number
+                : self[slot]?.doneSets.last { $0.set.exercise == exercise && $0.set.weight == weight }?.number
+            hurt(slot, PainReport(exercise: exercise, place: place, response: response, weight: weight, set: number ?? last, at: event.at))
         case .ordered(let new):
             guard Set(new) == Set(order) else { return }
             if previousOrder == nil || !hasPoorOrder { previousOrder = order }
