@@ -28,7 +28,7 @@ struct PopUpWidget: Widget {
                     PopUpExpanded(popUp: context.state, isOver: context.isStale)
                 }
             } compactLeading: {
-                Text(context.state.shortLabel).fontWeight(.semibold)
+                Text(context.state.shortLabel(isOver: context.isStale)).fontWeight(.semibold)
             } compactTrailing: {
                 PopUpClock(popUp: context.state, isOver: context.isStale)
                     .frame(maxWidth: 52)

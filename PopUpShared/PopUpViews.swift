@@ -12,8 +12,9 @@ enum PopUpPaint {
 }
 
 extension PopUp {
-    var shortLabel: String {
+    func shortLabel(isOver: Bool) -> String {
         switch mode {
+        case .resting where isOver: "Over"
         case .ready: "Next"
         case .resting, .fixing: "Rest"
         case .lifting: "Set"
@@ -60,7 +61,7 @@ struct PopUpLockScreen: View {
             HStack {
                 Text(popUp.title).fontWeight(.bold)
                 Spacer()
-                Text(popUp.shortLabel).foregroundStyle(PopUpPaint.second)
+                Text(popUp.shortLabel(isOver: isOver)).foregroundStyle(PopUpPaint.second)
             }
             HStack(alignment: .firstTextBaseline) {
                 PopUpClock(popUp: popUp, isOver: isOver).font(.system(size: 34)).multilineTextAlignment(.leading)
@@ -100,7 +101,7 @@ struct PopUpTime: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if case .resting = popUp.mode { Text(isOver ? "Over" : "Rest") }
+            if case .resting = popUp.mode { Text(popUp.shortLabel(isOver: isOver)) }
             if popUp.mode != .ready && popUp.mode != .done {
                 PopUpClock(popUp: popUp, isOver: isOver).frame(width: 52, alignment: .trailing)
             }
