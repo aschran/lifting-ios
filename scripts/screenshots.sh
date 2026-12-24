@@ -1,6 +1,6 @@
 #!/bin/bash
-# screenshots.sh build|phone|tests|watch|large
-#   build: both apps for the simulator. phone, watch: a picture of every screen. tests: taps through the phone.
+# screenshots.sh build|start|phone|tests|watch|large
+#   build: both apps for the simulator. start: starts the phone simulator. phone, watch: a picture of every screen. tests: taps through the phone.
 #   large: some phone screens with the largest ordinary text.
 # Separate steps, so that one that hangs doesn't hide what the others found. All data is made up.
 set -euo pipefail
@@ -60,7 +60,9 @@ boot() { # udid, app, bundle id
   limit 90 xcrun simctl shutdown all || true
   say "Starting the simulator"
   limit 480 xcrun simctl bootstatus "$1" -b >/dev/null || { say "Didn't start"; busy 15; exit 1; }
-  settle 24
+  settle 40
+  # On a slow day everything after this takes hours and gives nothing. Better to stop now.
+  sysctl -n vm.loadavg | awk '{exit !($2 < 25)}' || { say "This Mac is overloaded"; busy 25; exit 1; }
   limit 240 xcrun simctl install "$1" "$2" || limit 240 xcrun simctl install "$1" "$2" || { say "Didn't install"; busy 15; exit 1; }
   say "Installed"
   settle 8
@@ -120,8 +122,8 @@ build)
   xcodebuild build -scheme LiftingWatch -destination "id=$watch" "${common[@]}" || failed=1
   say "Watch app built"
   ;;
+start) boot "$phone" "$DERIVED/Build/Products/Debug-iphonesimulator/Lifting.app" com.schran.lifting ;;
 phone)
-  boot "$phone" "$DERIVED/Build/Products/Debug-iphonesimulator/Lifting.app" com.schran.lifting
   # shellcheck disable=SC2086
   shoot "$phone" com.schran.lifting "$OUT/phone" "" $PHONE_SCREENS
   ;;
@@ -145,5 +147,5 @@ watch)
   shoot "$watch" com.schran.lifting.watchkitapp "$OUT/watch" watch- $WATCH_SCREENS
   ;;
 esac
-[[ $1 == phone ]] || limit 90 xcrun simctl shutdown all || true # the tests go on with the phone
+[[ $1 == start || $1 == phone ]] || limit 90 xcrun simctl shutdown all || true # the tests go on with the phone
 exit $failed

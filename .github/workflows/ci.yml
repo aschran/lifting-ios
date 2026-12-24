@@ -44,13 +44,25 @@ jobs:
         id: apps
         run: scripts/screenshots.sh build
         timeout-minutes: 15
-      # Each of these runs even if another one failed.
-      - name: Photograph the phone's screens
+      - name: Start the phone simulator
+        id: phone
         if: ${{ !cancelled() && steps.apps.outcome == 'success' }}
+        run: scripts/screenshots.sh start
+        timeout-minutes: 24
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always() # shows what kept the Mac busy
+        timeout-minutes: 5
+        with:
+          name: screenshots-start
+          path: build/screenshots
+          retention-days: 30
+      # Each of these runs even if another one failed, but not on a Mac too slow to finish.
+      - name: Photograph the phone's screens
+        if: ${{ !cancelled() && steps.phone.outcome == 'success' }}
         run: scripts/screenshots.sh phone
         env:
-          MINUTES: 32 # then it stops by itself
-        timeout-minutes: 37
+          MINUTES: 22 # then it stops by itself
+        timeout-minutes: 27
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always() # already here, in case the Mac doesn't get to the end
         timeout-minutes: 5
@@ -59,13 +71,13 @@ jobs:
           path: build/screenshots
           retention-days: 30
       - name: Tap through the phone's screens
-        if: ${{ !cancelled() && steps.apps.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.phone.outcome == 'success' }}
         run: scripts/screenshots.sh tests
         env:
           MINUTES: 22
         timeout-minutes: 26
       - name: Photograph the Watch's screens
-        if: ${{ !cancelled() && steps.apps.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.phone.outcome == 'success' }}
         run: scripts/screenshots.sh watch
         env:
           MINUTES: 18
@@ -79,7 +91,7 @@ jobs:
           retention-days: 30
       # Last, because the Mac may not manage everything.
       - name: Photograph the phone with large text
-        if: ${{ !cancelled() && steps.apps.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.phone.outcome == 'success' }}
         run: scripts/screenshots.sh large
         env:
           MINUTES: 14
