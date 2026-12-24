@@ -129,6 +129,47 @@ private func without(_ keys: [(Slot, Exercise)]) -> Settings { var x = invented;
         #expect(g.phone.plan.asksAboutBack)
         #expect(g.phone.preview[.squat]!.exercise == .beltSquat)
     }
+
+    // Lower back pain in the last squat set, reported at each moment it can be noticed.
+    @Test(arguments: ["next set", "next exercise", "end screen", "after the workout"])
+    func backPainInTheLastSquatSet(_ moment: String) throws {
+        let g = try Gym(); g.phone.start(); g.until(.legCurl)
+        let set = SetRef(.squat, 4)
+        func report() { g.act(.phone, .hurt(.squat, .squat, .lowerBack, .afterwards, weight: g.state.set(set)!.performance!.weight)) }
+        if moment == "next set" { report() }
+        g.lift()
+        if moment == "next exercise" { report() }
+        g.rest()
+        if moment == "end screen" { report() }
+        g.phone.finish()
+        if moment == "after the workout" { g.phone.reportBackPain(daysAgo: 0) }
+        #expect(g.phone.log.workouts[0].doneCount == 10)
+        g.days(2)
+        #expect(g.phone.plan.asksAboutBack)
+        g.skipTo(.c)
+        #expect(g.phone.preview[.hipExtension]?.exercise == .hipThrust)
+        g.skipTo(.a)
+        #expect(g.phone.preview[.squat]?.exercise == .beltSquat)
+        // Two workouts without pain, and the four weeks if they apply: back about 25% lighter.
+        for letter in [Letter.b, .d] { g.phone.backHurts = false; g.skipTo(letter); g.workout(); g.days(2) }
+        g.days(28); g.skipTo(.a)
+        #expect(g.phone.preview[.squat]?.exercise == .squat)
+        #expect(g.phone.preview[.squat]!.weight <= 170)
+    }
+
+    // The last set of the whole workout: hip extensions moved to the end.
+    @Test func backPainInTheLastSetOfTheWorkout() throws {
+        let g = try Gym(); g.skipTo(.c); g.phone.start()
+        g.act(.phone, .ordered(g.state.order(moving: g.state.order.first { $0.slots == [.hipExtension] }!, to: g.state.order.count - 1)))
+        while g.state.phase != .ended { g.lift() }
+        let last = g.state.lastLogged!
+        #expect(last.slot == .hipExtension)
+        g.act(.phone, .hurt(.hipExtension, .hipExtension, .lowerBack, .afterwards, weight: g.state.set(last)!.performance!.weight))
+        g.phone.finish(); g.days(2)
+        #expect(g.phone.plan.asksAboutBack)
+        g.skipTo(.a); #expect(g.phone.preview[.squat]?.exercise == .beltSquat)
+        g.skipTo(.c); #expect(g.phone.preview[.hipExtension]?.exercise == .hipThrust)
+    }
 }
 
 private extension PhoneModel { func plan(for s: Slot, _ e: Exercise) -> Prescription { log.coach.plan(for: s, on: today).prescription(for: e) ?? log.coach.plan(for: s, on: today).prescription! } }

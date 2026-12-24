@@ -1,6 +1,6 @@
 # Training program
 
-**Version 1.6.** A four-day program for building muscle in short workouts. The app follows this document. Weights, gentle starts and other personal settings are not in this repo. The app loads them from private storage.
+**Version 1.7.** A four-day program for building muscle in short workouts. The app follows this document. Weights, gentle starts and other personal settings are not in this repo. The app loads them from private storage.
 
 ## Goals, in order
 
@@ -148,7 +148,7 @@ Each exercise has its own weight. The B and D bench presses are separate. **The 
 
 **If several exercises slip at once:** when four or more lose reps two workouts in a row, the app points it out and suggests skipping the fourth squat and bench sets for two weeks.
 
-**Finding a weight:** start light and add weight until the set ends in the rep range with the intended reps left.
+**Finding a weight:** start light and add weight until the set ends in the rep range with the intended reps left. If the heaviest set still reached the top of the range with 4 or more left, go on from there next time. Not during a gentle start.
 
 **Gentle start:** any exercise can be set to begin with fewer sets and more reps left for its first few workouts. This is a personal setting.
 
@@ -172,7 +172,7 @@ These are cautious defaults, not medical advice. Get persistent, sharp or spread
 - **Within about two days of hip extensions:** do hip thrusts for at least four weeks, if they are pain-free.
 - **While it lasts:** skip both squats and hip extensions. Do belt squats and hip thrusts only if they are pain-free.
 - **It is over** after two workouts in a row with no back pain. The four weeks above still apply.
-- **Going back to squats:** start about 25% lighter than the weight last squatted. Go up one step after each pain-free workout until within 10% of the old weight, then follow the normal rules. This replaces the time-off rules.
+- **Going back to squats:** start about 25% lighter than the weight last squatted, whenever the pain started. Go up one step after each pain-free workout until within 10% of the old weight, then follow the normal rules. This replaces the time-off rules.
 - **Going back to hip extensions:** start again with bodyweight.
 - **If the same exercise sets it off twice within six months:** replace it permanently.
 

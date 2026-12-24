@@ -114,7 +114,7 @@ public struct SlotRules: Equatable, Sendable {
 /// The training program as data. It mirrors PROGRAM.md: change both together.
 public enum Program {
     /// Of PROGRAM.md. Saved with every workout.
-    public static let version = "1.6"
+    public static let version = "1.7"
     /// Raise this whenever the code would judge any workout differently, even for a bug fix. The app then
     /// goes on from its last checkpoint instead of judging old workouts again. A test checks it.
     public static let logicVersion = 1
