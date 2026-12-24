@@ -171,24 +171,25 @@ private struct WeightSheet: View {
     var body: some View {
         if let state = host.phone.session?.state, let line = state[slot] {
             let exercise = line.exercise
-            let start = hurting == nil ? line.weight : Finding.lighter(exercise, than: line.weight)
+            let hurt = state.weightThatHurts(slot)
+            let start = hurting == nil ? line.weight : Finding.lighter(exercise, than: hurt)
             let new = weight ?? start
             SheetTitle("\(exercise.title) weight")
             WeightPicker(exercise: exercise, weight: Binding(get: { new }, set: { weight = $0 }))
             if let recommended = line.now.weight {
                 Text("Recommended: \(exercise.label(recommended))").second().frame(maxWidth: .infinity)
             }
-            if hurting != nil && new >= line.weight {
-                Text("Pick something lighter than \(exercise.label(line.weight)).").foregroundStyle(Paint.warning)
+            if hurting != nil && new >= hurt {
+                Text("Pick something lighter than \(exercise.label(hurt)).").foregroundStyle(Paint.warning)
             }
             Pad.big("Use \(exercise.shortLabel(new)) for \(sets(line))") {
                 if let hurting {
-                    host.phone.perform(.hurt(slot, exercise, hurting, .wentLighter, weight: line.weight))
+                    host.phone.perform(.hurt(slot, exercise, hurting, .wentLighter, weight: hurt))
                 }
                 host.phone.perform(.changedWeight(slot, new))
                 host.sheet = nil
             }
-            .disabled(hurting != nil && new >= line.weight)
+            .disabled(hurting != nil && new >= hurt)
         }
     }
 
@@ -420,7 +421,7 @@ private struct HurtsSheet: View {
             Pad("Switch to \(name)", detail: label(replacement), look: .go) { change(line, .lowerBack) }
             Pad("They hurt too, skip them") {
                 host.sheet = nil
-                host.phone.perform(.hurt(line.slot, line.exercise, .lowerBack, .switched, weight: line.weight))
+                host.phone.perform(.hurt(line.slot, line.exercise, .lowerBack, .switched, weight: state.weightThatHurts(line.slot)))
                 host.phone.perform(.hurt(line.slot, replacement.exercise, .lowerBack, .stopped, weight: replacement.weight))
             }
         } else {
@@ -447,7 +448,7 @@ private struct HurtsSheet: View {
 
     private func hurt(_ line: WorkoutState.Line, _ place: Pain.Place, _ response: PainResponse) {
         host.sheet = nil
-        host.phone.perform(.hurt(line.slot, line.exercise, place, response, weight: line.weight))
+        host.phone.perform(.hurt(line.slot, line.exercise, place, response, weight: host.phone.session?.state.weightThatHurts(line.slot) ?? line.weight))
     }
 }
 

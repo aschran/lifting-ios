@@ -85,6 +85,6 @@ extension WorkoutState.Line {
         guard isFinding else { return nil }
         let done = doneSets.map(\.set).filter { $0.exercise == exercise }
         let old: Double? = if case .find(let old) = now.target { old } else { nil }
-        return Finding.suggestion(for: exercise, old: old, after: done, target: now, hurtAt: hurtAt).why
+        return Finding.suggestion(for: exercise, old: old, after: done, target: now, hurtAt: limit).why
     }
 }

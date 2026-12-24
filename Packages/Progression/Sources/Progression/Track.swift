@@ -5,6 +5,8 @@ struct Track: Equatable, Codable, Sendable {
     var reason: String
     /// Where to go on while a weight still has to be found.
     var tried: Double?
+    /// The weight that hurt last time, while a weight still has to be found. Finding stays below it next time.
+    var hurtWhileFinding: Double?
 
     /// Good workouts in a row, and too-heavy workouts in a row, at this weight.
     var good = 0
@@ -65,6 +67,7 @@ struct Track: Equatable, Codable, Sendable {
         }
         restartCount()
         tried = nil
+        hurtWhileFinding = nil
         weight = new
         reason = why
     }

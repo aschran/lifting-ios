@@ -75,11 +75,14 @@ public struct WorkoutState: Equatable, Sendable {
             let done = doneSets.map(\.set).filter { $0.exercise == exercise }
             if let handWeight, doneAtHandWeight == done.count { return handWeight }
             let old: Double? = if case .find(let old) = now.target { old } else { nil }
-            return Finding.suggestion(for: exercise, old: old, after: done, target: now, hurtAt: hurtAt).weight
+            return Finding.suggestion(for: exercise, old: old, after: done, target: now, hurtAt: limit).weight
         }
 
         /// The lightest weight of the present exercise that hurt today.
         var hurtAt: Double? { pains.filter { $0.exercise == exercise }.compactMap(\.weight).min() }
+
+        /// Suggestions while finding a weight stay below this: what hurt today or last time.
+        var limit: Double? { [hurtAt, now.lastHurt].compactMap { $0 }.min() }
 
         /// Reps to start from when logging: the top of the range, then whatever was logged last.
         public var usualReps: Int {
@@ -459,6 +462,14 @@ public struct WorkoutState: Equatable, Sendable {
             guard let index = lines.firstIndex(where: { $0.slot == slot }), let newValue else { return }
             lines[index] = newValue
         }
+    }
+
+    /// The weight that hurts, when that is reported now. Between sets, the next set may already be planned
+    /// heavier than the one that hurt.
+    public func weightThatHurts(_ slot: Slot) -> Double {
+        guard let line = self[slot] else { return 0 }
+        let last = line.doneSets.last { $0.set.exercise == line.exercise }?.set.weight
+        return running?.ref.slot == slot ? line.weight : min(line.weight, last ?? line.weight)
     }
 
     public func set(_ ref: SetRef) -> SetState? { self[ref.slot]?.sets[ref.number] }

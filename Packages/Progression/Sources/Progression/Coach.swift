@@ -314,7 +314,7 @@ public struct Coach: Equatable, Codable, Sendable {
             exercise: exercise, target: target, sets: sets, bonusSets: rules.bonusSets,
             reps: rules.reps(for: exercise), repsLeft: gentle?.repsLeft ?? rules.repsLeft,
             rest: alone ? Program.tricepsRestAlone : rules.rest, warmUps: warmUps,
-            lastTried: isFinding ? track.tried : nil, nextWeightQuestion: isFinding ? nil : track.nextWeightQuestion,
+            lastTried: isFinding ? track.tried : nil, lastHurt: isFinding ? track.hurtWhileFinding : nil, nextWeightQuestion: isFinding ? nil : track.nextWeightQuestion,
             isComingBackFromPain: track.isComingBackFromPain, reason: reason
         )
     }
@@ -380,9 +380,12 @@ public struct Coach: Equatable, Codable, Sendable {
             done.append(key)
         }
         for key in done {
-            let before = tracks[key]!, wasLongOff = (gap(key, on: day) ?? 0) > Judge.findAgainAfter
+            let before = tracks[key]!
+            // A weight set by hand before the first workout back says nothing about the other day's.
+            let wasLongOff = lastDone[key.exercise].map { day - $0 > Judge.findAgainAfter } ?? false
+            let wasSetByHand = before.setByHand.map { set in lastDone[key.exercise].map { set > $0 } ?? false } ?? false
             apply(workout, to: key)
-            if wasLongOff && !before.isComingBack { findOtherBenchAgain(after: key, from: before.weight, on: day) }
+            if wasLongOff { findOtherDaysAgain(after: key, from: before.isComingBack || wasSetByHand ? nil : before.weight, on: day) }
         }
         lastSquat = workout.sets.filter { $0.exercise == .squat }.map(\.weight).max() ?? lastSquat
         for rules in Program.slots(on: workout.letter) {
@@ -454,7 +457,9 @@ public struct Coach: Equatable, Codable, Sendable {
                 replacementHurts[key.slot] = nil
             }
             let gentle = gentleStart(key.slot, key.exercise)
-            let normalSets = gentle?.sets ?? rules.sets
+            // In the two weeks without fourth sets, three are planned.
+            let isShort = fewerSetsUntil.map { workout.day < $0 && $0 - workout.day <= Self.fewerSetsFor } ?? false
+            let normalSets = gentle?.sets ?? (rules.sets == 4 && isShort ? 3 : rules.sets)
             let judge = Judge(
                 rules: rules, exercise: key.exercise, weights: weights(key.exercise),
                 day: workout.day, allSets: sets, normalSets: normalSets,
@@ -535,7 +540,10 @@ public struct Coach: Equatable, Codable, Sendable {
         }
         guard let used, let old else {
             if pains.contains(where: { $0.painFree == .none }) && isOriginal { hold(key.slot) }
-            if let used { track.tried = weights.atLeast5PercentLighter(than: used) ?? used }
+            if let used {
+                track.tried = weights.atLeast5PercentLighter(than: used) ?? used
+                track.hurtWhileFinding = used
+            }
             track.reason = "It hurt last time, so start very light."
             return
         }
@@ -595,17 +603,19 @@ public struct Coach: Equatable, Codable, Sendable {
         }
     }
 
-    /// After more than 8 weeks off, finding the weight on one bench day doesn't make the other day's old
-    /// weight right, so that is found again too. It starts from the same share of its old weight.
-    private mutating func findOtherBenchAgain(after key: Key, from old: Double?, on day: CalendarDay) {
-        guard let slot = Self.otherBenchDay(key.slot), key.exercise == .bench else { return }
-        let other = Key(slot, key.exercise)
-        guard var track = tracks[other], !track.isComingBack, let weight = track.weight,
-              (gap(other, on: day) ?? 0) > Judge.findAgainAfter else { return }
-        let share = tracks[key]!.weight.flatMap { new in old.map { min(1, new / $0) } } ?? 0.7
-        track.move(to: nil, "More than 8 weeks off, so find the weight again. It was \(key.exercise.describe(weight)).")
-        track.tried = share < 1 ? weights(key.exercise).about(share, of: weight) : weight
-        tracks[other] = track
+    /// After more than 8 weeks off, doing an exercise on one day doesn't make another day's old weight right, so
+    /// that is found again too: bench on B and D, and replacements used on two days. It starts from the same
+    /// share of its old weight.
+    /// - Parameter old: the weight before, or `nil` if it can't be compared.
+    private mutating func findOtherDaysAgain(after key: Key, from old: Double?, on day: CalendarDay) {
+        for other in tracks.keys where other.exercise == key.exercise && other.slot != key.slot {
+            guard var track = tracks[other], !track.isComingBack, let weight = track.weight,
+                  (gap(other, on: day) ?? 0) > Judge.findAgainAfter else { continue }
+            let share = tracks[key]!.weight.flatMap { new in old.map { min(1, new / $0) } } ?? 0.7
+            track.move(to: nil, "More than 8 weeks off, so find the weight again. It was \(key.exercise.describe(weight)).")
+            track.tried = share < 1 ? weights(key.exercise).about(share, of: weight) : weight
+            tracks[other] = track
+        }
     }
 
     /// For pain, both bench days are one exercise. The other day keeps its own weight, but goes no heavier

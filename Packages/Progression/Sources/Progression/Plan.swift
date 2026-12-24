@@ -26,6 +26,8 @@ public struct Prescription: Equatable, Codable, Sendable {
     public let warmUps: [Program.WarmUp]
     /// While finding a weight: where the last workout left off.
     public let lastTried: Double?
+    /// The weight that hurt last time, while finding a weight.
+    public let lastHurt: Double?
     /// Set when the exercise is ready to go up but its next weight is only a guess.
     public let nextWeightQuestion: NextWeightQuestion?
     /// Working back up after pain: a lighter return to an earlier weight, or hip extensions restarted after

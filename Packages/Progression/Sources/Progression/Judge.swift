@@ -72,6 +72,12 @@ struct Judge {
                 track.restartCount()
                 track.tooHeavy = times
                 let wasHeavy = allSets.last!.reps < bottom || (allSets.last!.repsLeft ?? intendedLeft) < intendedLeft
+                track.hurtWhileFinding = nil
+                if let next = wasTooEasy(allSets.last!) {
+                    track.tried = next
+                    track.reason = "\(say(chosen)) was still easy last time, so go on from \(say(next))."
+                    return
+                }
                 track.tried = wasHeavy ? weights.about(0.9, of: chosen) : chosen
                 track.reason = "No set showed the right weight yet: at least \(bottom) reps with \(intendedLeft) left."
                 return
@@ -118,9 +124,22 @@ struct Judge {
         }
     }
 
-    /// The heaviest weight that gave a set in the range with the intended reps left.
+    /// The heaviest weight that gave a set in the range with the intended reps left, unless it was far too easy.
     private var foundWeight: Double? {
-        allSets.filter { (bottom...top).contains($0.reps) && ($0.repsLeft ?? -1) >= intendedLeft }.map(\.weight).max()
+        let fitting = allSets.filter(fits)
+        // The last set at the heaviest weight says most.
+        guard let best = fitting.map(\.weight).max(), let last = fitting.last(where: { $0.weight == best }) else { return nil }
+        return wasTooEasy(last) == nil ? best : nil
+    }
+
+    private func fits(_ set: LoggedSet) -> Bool { (bottom...top).contains(set.reps) && (set.repsLeft ?? -1) >= intendedLeft }
+
+    /// The top of the range with 4 or more left, so the exercise only ran out of sets. While easing in, that many
+    /// left is normal.
+    /// - Returns: the next weight up, or `nil` if it wasn't too easy or there is nothing heavier.
+    private func wasTooEasy(_ set: LoggedSet) -> Double? {
+        guard set.reps >= top, (set.repsLeft ?? 0) >= 4, intendedLeft <= 2 else { return nil }
+        return weights.next(above: set.weight)
     }
 
     /// - Returns: whether the slow start decided this workout.
