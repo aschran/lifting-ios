@@ -43,7 +43,7 @@ public enum Finding {
     }
 
     static func suggestion(
-        for exercise: Exercise, old: Double?, after sets: [Performance], target: Prescription
+        for exercise: Exercise, old: Double?, after sets: [Performance], target: Prescription, hurtAt: Double? = nil
     ) -> Suggestion {
         let step = step(exercise)
         func rounded(_ weight: Double) -> Double { max(lightest(exercise), (weight / step).rounded(.down) * step) }
@@ -66,6 +66,13 @@ public enum Finding {
             let isEasingIn = target.repsLeft >= 3
             let share = left >= 4 && target.reps.upperBound > 8 && !isEasingIn ? 1.15 : 1.1
             let weight = max(rounded(last.weight * share), last.weight + step)
+            // Never back up to a weight that hurt today, however easy the lighter one was.
+            if let hurtAt, weight >= hurtAt {
+                let most = max(last.weight, (hurtAt / step).rounded(.up) * step - step)
+                return Suggestion(weight: most, why: most > last.weight
+                    ? "That was easy. Try \(exercise.describe(most)). \(exercise.describe(hurtAt)) hurt."
+                    : "Stay at \(exercise.describe(most)), because \(exercise.describe(hurtAt)) hurt.")
+            }
             return Suggestion(weight: weight, why: "That was easy. Try \(exercise.describe(weight)).")
         }
         return Suggestion(weight: last.weight, why: "That fits. Stay at \(exercise.describe(last.weight)).")
@@ -78,6 +85,6 @@ extension WorkoutState.Line {
         guard isFinding else { return nil }
         let done = doneSets.map(\.set).filter { $0.exercise == exercise }
         let old: Double? = if case .find(let old) = now.target { old } else { nil }
-        return Finding.suggestion(for: exercise, old: old, after: done, target: now).why
+        return Finding.suggestion(for: exercise, old: old, after: done, target: now, hurtAt: hurtAt).why
     }
 }

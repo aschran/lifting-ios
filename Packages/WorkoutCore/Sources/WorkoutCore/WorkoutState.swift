@@ -75,8 +75,11 @@ public struct WorkoutState: Equatable, Sendable {
             let done = doneSets.map(\.set).filter { $0.exercise == exercise }
             if let handWeight, doneAtHandWeight == done.count { return handWeight }
             let old: Double? = if case .find(let old) = now.target { old } else { nil }
-            return Finding.suggestion(for: exercise, old: old, after: done, target: now).weight
+            return Finding.suggestion(for: exercise, old: old, after: done, target: now, hurtAt: hurtAt).weight
         }
+
+        /// The lightest weight of the present exercise that hurt today.
+        var hurtAt: Double? { pains.filter { $0.exercise == exercise }.compactMap(\.weight).min() }
 
         /// Reps to start from when logging: the top of the range, then whatever was logged last.
         public var usualReps: Int {
@@ -84,7 +87,10 @@ public struct WorkoutState: Equatable, Sendable {
         }
 
         public var warmUps: [Program.WarmUp] {
-            guard !isFinding else { return [] }
+            if isFinding {
+                // The first try is light, so nothing as heavy as that. An empty bar needs no warm-up.
+                return Program.warmUps(for: exercise, at: weight).filter { exercise.isBodyweight || $0.weight < weight }
+            }
             return handWeight.map { Program.warmUps(for: exercise, at: $0) } ?? now.warmUps
         }
     }

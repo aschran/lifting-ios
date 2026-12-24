@@ -23,6 +23,8 @@ public struct WorkoutFile: Codable, Equatable, Identifiable, Sendable {
     public var nextWeights: [NextWeight]
     /// The answer to skipping fourth sets for two weeks.
     public var skipFourthSets: Bool?
+    /// When that was answered, if later than the workout. The two weeks start then.
+    public var skipFourthSetsSince: CalendarDay?
 
     public struct NextWeight: Codable, Equatable, Sendable {
         public var exercise: Exercise
@@ -248,7 +250,7 @@ extension WorkoutFile {
         return [.workout(workout)]
             + nextWeights.map { .weightCorrected(day, $0.exercise, guess: $0.guess, real: $0.real) }
             + corrections
-            + (skipFourthSets.map { [.fourthSetsAnswer(day, skip: $0)] } ?? [])
+            + (skipFourthSets.map { [.fourthSetsAnswer(skipFourthSetsSince ?? day, skip: $0)] } ?? [])
     }
 
     /// Adds sets, pain and answers that are only in `other`, which is the same workout. Nothing in this one
@@ -278,7 +280,10 @@ extension WorkoutFile {
         where !result.nextWeights.contains(where: { $0.exercise == answer.exercise && $0.above == answer.above }) {
             result.nextWeights.append(answer)
         }
-        result.skipFourthSets = skipFourthSets ?? other.skipFourthSets
+        if result.skipFourthSets == nil {
+            result.skipFourthSets = other.skipFourthSets
+            result.skipFourthSetsSince = other.skipFourthSetsSince
+        }
         if result != self { result.ended = max(ended, other.ended) }
         return result
     }

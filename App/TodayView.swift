@@ -88,6 +88,10 @@ struct TodayView: View {
         if phone.unreadableFiles > 0 {
             Text("\(count(phone.unreadableFiles, "file")) couldn't be read. Nothing was deleted.").foregroundStyle(Paint.warning)
         }
+        if phone.unreadableInLog > 0 {
+            Text("\(count(phone.unreadableInLog, "file")) in your log couldn't be read. Nothing was deleted. A newer version of the app may help.")
+                .foregroundStyle(Paint.warning)
+        }
         if let id = phone.memory.leftover.first, let workout = phone.log[id] {
             notice("Questions from an earlier workout", "For your next \(workout.workout.rawValue) workout. No rush.", "Answer now") {
                 host.sheet = .leftover(id)

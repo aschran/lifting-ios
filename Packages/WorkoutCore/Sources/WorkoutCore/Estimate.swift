@@ -60,7 +60,7 @@ public struct Pace: Equatable, Sendable {
                 guard let line = state[slot] else { continue }
                 let left = line.unresolved.count
                 total += Double(left) * (set(line.exercise) + rest(line, in: station, state))
-                if left > 0 && !line.warmedUp { total += Double(line.warmUps.count) * Self.warmUpSet }
+                if left > 0 && !line.warmedUp { total += Double(warmUps(line, in: station, state)) * Self.warmUpSet }
                 if line.isStarted { isNew = false }
             }
             if isNew && state.current?.station != station { total += change }
@@ -69,6 +69,12 @@ public struct Pace: Equatable, Sendable {
             total -= min(set(line.exercise), now.timeIntervalSince(start))
         }
         return max(0, total)
+    }
+
+    /// Some warm-ups are only for the first exercise of the day.
+    private func warmUps(_ line: WorkoutState.Line, in station: Station, _ state: WorkoutState) -> Int {
+        let isFirst = state.doneCount == 0 && (state.current?.station ?? state.order.first) == station
+        return line.warmUps.count { isFirst || !$0.onlyIfFirst }
     }
 
     private func rest(_ line: WorkoutState.Line, in station: Station, _ state: WorkoutState) -> TimeInterval {

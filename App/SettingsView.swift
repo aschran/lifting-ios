@@ -75,12 +75,13 @@ struct BaseWeightSheet: View {
 
     var body: some View {
         let saved = host.phone.savedWeight(slot, exercise)
-        let new = weight ?? saved ?? Finding.lightest(exercise)
+        let new = weight ?? saved ?? Finding.lightest(exercise), isTooHard = host.phone.isTooHard(slot, exercise)
         SheetTitle(exercise.title)
         WeightPicker(exercise: exercise, weight: Binding(get: { new }, set: { weight = $0 }))
         Text("A new weight restarts the count toward an increase.").second().multilineTextAlignment(.center).frame(maxWidth: .infinity)
+        if isTooHard { Text("Bodyweight was too hard, so you're doing its replacement. Save to try \(exercise.inSentence) again.") }
         Pad("Save", look: .go) {
-            if new != saved {
+            if new != saved || isTooHard {
                 let countsToday = host.phone.setWeight(new, slot, exercise)
                 if !countsToday, let line = host.phone.session?.state[slot], line.exercise == exercise {
                     host.say("Saved for next time. Today stays at \(exercise.label(line.weight)).")

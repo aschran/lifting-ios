@@ -44,6 +44,10 @@ public final class PhoneModel {
     /// Shown when something couldn't be saved.
     public var saveError: String?
     public private(set) var unreadableFiles = 0
+    /// Files in the private log that this version of the app can't read, or not completely.
+    public private(set) var unreadableInLog = 0
+    /// Its changes are among them, so they must not be replaced.
+    @ObservationIgnored private var changesAreUnreadable = false
     public private(set) var isUploading = false
 
     // What is chosen on Today before Start.
@@ -140,8 +144,8 @@ public final class PhoneModel {
             let isLatest = !log.workouts.contains { $0.started.date > state.beginning.time }
             if state.isEmpty && session != nil { continue }
             if state.finished == nil, session == nil, isLatest || log[id] == nil {
-                if log[id] != nil { removeFile(id) }
-                session = Session(context: log.context(before: Stamp(state.beginning.time)), events: events)
+                guard let all = reopen(state, old: events, new: []) else { continue }
+                session = Session(context: log.context(before: Stamp(state.beginning.time)), events: all)
                 continue
             }
             let file = state.file(app: app, now: state.lastEnd ?? state.beginning.time)
@@ -309,10 +313,9 @@ public final class PhoneModel {
     public func start() {
         guard session == nil else { return }
         settleRecordings()
-        // The day may have changed since the list was shown.
-        let oldPlan = plan
+        // The day may have changed since the list was shown, and an exercise with it.
         planCache = nil
-        if plan != oldPlan, Set(Station.usualOrder(for: plan)) != Set(order) { resetList() }
+        if Set(Station.usualOrder(for: plan)) != Set(order) { resetList() }
         let events = beginning()
         guard trySaving({ try store.append(events) }) else { return }
         session = Session(context: log.context(before: Stamp(events[0].at)), events: events)
@@ -488,7 +491,32 @@ public final class PhoneModel {
         if isNew { changed() }
     }
 
-    /// A saved workout is going on again.
+    /// A saved workout is going on again. What was corrected in its file becomes part of its events.
+    /// - Returns: all its events, or `nil` if they couldn't be saved.
+    private func reopen(_ state: WorkoutState, old: [Event], new: [Event]) -> [Event]? {
+        guard let saved = log[state.id] else { return old + new }
+        let before = WorkoutState(old)?.file(app: saved.app, now: now())
+        var time = max(now(), (old + new).map(\.at).max() ?? now())
+        var corrections: [Event] = []
+        func add(_ action: Action) {
+            time += 0.001
+            corrections.append(Event(workout: state.id, at: time, device: .phone, action))
+        }
+        for record in saved.exercises {
+            for set in record.sets {
+                let was = before?[record.slot]?.sets.first { $0.number == set.number }, ref = SetRef(record.slot, set.number)
+                if set.isDone, let weight = set.weight, let reps = set.reps,
+                   (was?.weight, was?.reps) != (weight, reps) || was?.repsLeft != set.repsLeft {
+                    add(.corrected(ref, weight: weight, reps: reps, repsLeft: set.repsLeft))
+                }
+                if set.note != was?.note { add(.noted(ref, set.note ?? "")) }
+            }
+        }
+        guard corrections.isEmpty || trySaving({ try store.append(corrections) }) else { return nil }
+        removeFile(state.id)
+        return old + new + corrections
+    }
+
     private func removeFile(_ id: UUID) {
         store.removeWorkout(id)
         log = TrainingLog(settings: log.settings, workouts: log.workouts.filter { $0.id != id }, changes: log.changes, base: log.base)
@@ -499,8 +527,8 @@ public final class PhoneModel {
         guard let state = WorkoutState(old + new), !state.isDeleted else { return }
         if state.finished == nil && session == nil {
             // The phone thought it was forgotten, but the Watch was still going.
-            if log[state.id] != nil { removeFile(state.id) }
-            session = Session(context: log.context(before: Stamp(state.beginning.time)), events: old + new)
+            guard let events = reopen(state, old: old, new: new) else { return }
+            session = Session(context: log.context(before: Stamp(state.beginning.time)), events: events)
             lastJournal = state.id
             if let running = state.running { draftReps = state[running.ref.slot]?.usualReps ?? 0 }
             remember { $0.nextTime = nil }
@@ -527,6 +555,9 @@ public final class PhoneModel {
             }
             for record in file.exercises {
                 for set in record.sets where placeless(before[record.slot]?.sets.first { $0.number == set.number }) != placeless(set) {
+                    // A set that was corrected here after the workout stays as it was corrected.
+                    if let here = saved[record.slot]?.sets.first(where: { $0.number == set.number }), here.isDone,
+                       placeless(here) != placeless(before[record.slot]?.sets.first { $0.number == set.number }) { continue }
                     merged[record.slot]?.sets.removeAll { $0.number == set.number }
                     merged[record.slot]?.sets.append(set)
                     merged[record.slot]?.sets.sort { $0.number < $1.number }
@@ -554,6 +585,11 @@ public final class PhoneModel {
 
     /// The weight an exercise stands at, on hold or not, before any lighter comeback. `nil` if never found.
     public func savedWeight(_ slot: Slot, _ exercise: Exercise) -> Double? { coach.savedWeight(slot, exercise) }
+
+    /// Whether the replacement is used because bodyweight was too hard. Setting a weight brings the exercise back.
+    public func isTooHard(_ slot: Slot, _ exercise: Exercise) -> Bool {
+        coach.isTooHard(slot) && Program.rules(for: slot).exercise == exercise
+    }
 
     /// Counts today if that exercise hasn't started, otherwise next time.
     /// - Returns: whether it counts today.
@@ -638,6 +674,7 @@ public final class PhoneModel {
     public func answerFourthSets(_ workout: UUID, skip: Bool) {
         guard var file = log[workout] else { return }
         file.skipFourthSets = skip
+        file.skipFourthSetsSince = today > file.day ? today : nil
         save(file)
         refreshToday()
     }
@@ -724,7 +761,11 @@ public final class PhoneModel {
             let known = Set(log.workouts.map(GitHubLog.path) + memory.toDelete)
             for path in try await github.list(GitHubLog.workoutsPath, connection) where path.hasSuffix(".json") && !known.contains(path) {
                 guard let data = try await github.read(path, connection) else { continue }
-                if let workout = try? JSONDecoder().decode(WorkoutFile.self, from: data) { found.workouts.append((path, data, workout)) }
+                if let workout = try? JSONDecoder().decode(WorkoutFile.self, from: data) {
+                    found.workouts.append((path, data, workout))
+                } else {
+                    found.unreadable += 1
+                }
             }
             found.changes = try await github.read(GitHubLog.changesPath, connection)
             found.base = try await github.read(GitHubLog.basePath, connection)
@@ -740,9 +781,16 @@ public final class PhoneModel {
         changed()
     }
 
+    /// `nil` for something written by a newer app, or with a mistake in it.
+    private struct Readable<Value: Decodable>: Decodable {
+        let value: Value?
+        init(from decoder: any Decoder) throws { value = try? Value(from: decoder) }
+    }
+
     private struct Found {
         var workouts: [(path: String, data: Data, workout: WorkoutFile)] = []
         var changes: Data?, base: Data?, now: Data?
+        var unreadable = 0
     }
 
     /// Adds what the log holds and this phone doesn't: on a new phone, after an old backup, or when going back
@@ -755,7 +803,11 @@ public final class PhoneModel {
             save(file.workout)
             guard log[file.workout.id] != nil else { return false }
         }
-        guard merge(changes: decode([Change].self, found.changes) ?? []) else { return false }
+        // Whatever can be read counts, but a file with something unknown in it stays as it is.
+        let entries = decode([Readable<Change>].self, found.changes)
+        changesAreUnreadable = found.changes != nil && entries?.allSatisfy { $0.value != nil } != true
+        unreadableInLog = found.unreadable + (changesAreUnreadable ? 1 : 0)
+        guard merge(changes: (entries ?? []).compactMap(\.value)) else { return false }
 
         // The rules go on from the latest checkpoint. The running one only matters if it was made by other rules.
         var candidates = [log.base, decode(Checkpoint.self, found.base)].compactMap { $0 }
@@ -770,7 +822,7 @@ public final class PhoneModel {
         remember { memory in
             for file in found.workouts { memory.uploaded[file.path] = Self.digest(file.data) }
             if let base = found.base { memory.uploaded[GitHubLog.basePath] = Self.digest(base) }
-            if let changes = found.changes { memory.uploaded[GitHubLog.changesPath] = Self.digest(changes) }
+            if let changes = found.changes, !changesAreUnreadable { memory.uploaded[GitHubLog.changesPath] = Self.digest(changes) }
             if let now = found.now { memory.uploaded[GitHubLog.nowPath] = Self.digest(now) }
         }
         checkedLog = now()
@@ -861,7 +913,7 @@ public final class PhoneModel {
            let data = try? WorkoutFile.encoder.encode(workout) {
             return (GitHubLog.path(for: workout), data, "Workout \(workout.workout.rawValue), \(workout.day)")
         }
-        if isWaiting(GitHubLog.changesPath), !log.changes.isEmpty, let data = try? WorkoutFile.encoder.encode(log.changes) {
+        if isWaiting(GitHubLog.changesPath), !changesAreUnreadable, !log.changes.isEmpty, let data = try? WorkoutFile.encoder.encode(log.changes) {
             return (GitHubLog.changesPath, data, "Weights and reports")
         }
         if isWaiting(GitHubLog.basePath), let base = log.base, let data = try? WorkoutFile.encoder.encode(base) {

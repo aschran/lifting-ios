@@ -53,7 +53,7 @@ public struct Coach: Equatable, Codable, Sendable {
     private var lastDone: [Exercise: CalendarDay] = [:]
     /// The latest days squats and hip extensions were done, for back pain reported later.
     private var backLoaded: [Exercise: [CalendarDay]] = [:]
-    /// The weight of the last squats, for back pain that starts after them.
+    /// The weight of the last squats, for back pain later.
     private var lastSquat: Double?
     private var fewerSetsUntil: CalendarDay?
 
@@ -177,6 +177,9 @@ public struct Coach: Equatable, Codable, Sendable {
     /// The weight an exercise stands at, even while something else is done instead or time off makes today
     /// lighter. `nil` until found.
     public func savedWeight(_ slot: Slot, _ exercise: Exercise) -> Double? { tracks[Key(slot, exercise)]?.weight }
+
+    /// Whether the replacement is used because bodyweight was too hard, until a weight is set by hand.
+    public func isTooHard(_ slot: Slot) -> Bool { holds[slot] == .tooHard }
 
     /// The next weight up from `weight`, as far as is known, and whether that is a big step.
     public func stepUp(from weight: Double, in exercise: Exercise) -> (weight: Double, isBig: Bool)? {
@@ -335,6 +338,13 @@ public struct Coach: Equatable, Codable, Sendable {
         case .weightSet(let day, let slot, let exercise, let weight):
             let key = Key(slot, exercise)
             guard tracks[key] != nil else { return }
+            // The only way back once bodyweight was too hard.
+            if exercise == Program.rules(for: slot).exercise, holds[slot] == .tooHard {
+                holds[slot] = nil
+                if exercise == .hipExtension && weight == 0 {
+                    restartHipExtensions(&tracks[key]!, "Bodyweight for the first three workouts, however easy.")
+                }
+            }
             tracks[key]!.choose(weight, for: exercise, "You set the weight to \(exercise.describe(weight)).")
             tracks[key]!.finishComingBackIfReady()
             tracks[key]!.setByHand = day
@@ -369,7 +379,11 @@ public struct Coach: Equatable, Codable, Sendable {
         where !done.contains(key) && tracks[key] != nil {
             done.append(key)
         }
-        for key in done { apply(workout, to: key) }
+        for key in done {
+            let before = tracks[key]!, wasLongOff = (gap(key, on: day) ?? 0) > Judge.findAgainAfter
+            apply(workout, to: key)
+            if wasLongOff && !before.isComingBack { findOtherBenchAgain(after: key, from: before.weight, on: day) }
+        }
         lastSquat = workout.sets.filter { $0.exercise == .squat }.map(\.weight).max() ?? lastSquat
         for rules in Program.slots(on: workout.letter) {
             countCalmTurn(rules, workout, done)
@@ -521,6 +535,7 @@ public struct Coach: Equatable, Codable, Sendable {
         }
         guard let used, let old else {
             if pains.contains(where: { $0.painFree == .none }) && isOriginal { hold(key.slot) }
+            if let used { track.tried = weights.atLeast5PercentLighter(than: used) ?? used }
             track.reason = "It hurt last time, so start very light."
             return
         }
@@ -549,7 +564,8 @@ public struct Coach: Equatable, Codable, Sendable {
             ? weights.next(below: used) : weights.atLeast5PercentLighter(than: used)
         if answers.contains(.none) || painFree == nil && lighter == nil {
             let isChinUp = key.exercise == .chinUp
-            let half = isChinUp ? 0 : weights.about(0.5, of: old)
+            // Never the weight that just hurt.
+            let half = isChinUp ? 0 : min(weights.about(0.5, of: old), lighter ?? used)
             if isOriginal { hold(key.slot) }
             track.startComingBack(at: min(half, used), old: old, normalAt: old,
                                   "Try again at \(isChinUp ? "bodyweight" : "about half the old weight"), "
@@ -579,6 +595,19 @@ public struct Coach: Equatable, Codable, Sendable {
         }
     }
 
+    /// After more than 8 weeks off, finding the weight on one bench day doesn't make the other day's old
+    /// weight right, so that is found again too. It starts from the same share of its old weight.
+    private mutating func findOtherBenchAgain(after key: Key, from old: Double?, on day: CalendarDay) {
+        guard let slot = Self.otherBenchDay(key.slot), key.exercise == .bench else { return }
+        let other = Key(slot, key.exercise)
+        guard var track = tracks[other], !track.isComingBack, let weight = track.weight,
+              (gap(other, on: day) ?? 0) > Judge.findAgainAfter else { return }
+        let share = tracks[key]!.weight.flatMap { new in old.map { min(1, new / $0) } } ?? 0.7
+        track.move(to: nil, "More than 8 weeks off, so find the weight again. It was \(key.exercise.describe(weight)).")
+        track.tried = share < 1 ? weights(key.exercise).about(share, of: weight) : weight
+        tracks[other] = track
+    }
+
     /// For pain, both bench days are one exercise. The other day keeps its own weight, but goes no heavier
     /// than this day's next weight. Holds are shared after each workout.
     private mutating func shareBenchPain(from key: Key, nothingHelped: Bool) {
@@ -603,11 +632,10 @@ public struct Coach: Equatable, Codable, Sendable {
     }
 
     /// About 25% lighter than what hurt, and never heavier than what was already planned or pain-free.
-    /// - Parameter setOffAt: the weight of squats that hurt only afterwards.
-    private func returnToSquats(_ track: inout Track, old: Double, hurtAt: Double? = nil, setOffAt: Double? = nil,
-                                painFree: Double? = nil) {
+    /// Without `hurtAt`, it is about 25% lighter than the weight last squatted, however long ago that was.
+    private func returnToSquats(_ track: inout Track, old: Double, hurtAt: Double? = nil, painFree: Double? = nil) {
         let limits = [hurtAt == nil ? track.weight : nil, painFree].compactMap { $0 }
-        let start = limits.reduce(weights(.squat).about(0.75, of: min(old, hurtAt ?? setOffAt ?? old)), min)
+        let start = limits.reduce(weights(.squat).about(0.75, of: min(old, hurtAt ?? lastSquat ?? old)), min)
         track.startComingBack(at: start, old: old, normalAt: old * 0.9,
                               "About 25% lighter after back pain. Up one step after each pain-free workout.")
         track.climbsOneStepAtATime = track.isComingBack
@@ -663,17 +691,13 @@ public struct Coach: Equatable, Codable, Sendable {
         }
         if wasActive { return }
 
-        var setOffAt: Double?
         for cause in Self.loadsTheBack where cause != .squat || exercise != .squat {
-            if lastLoaded(cause, by: day).map(isRecent) ?? false {
-                startFourWeeks(for: cause, from: day)
-                if cause == .squat { setOffAt = lastSquat }
-            }
+            if lastLoaded(cause, by: day).map(isRecent) ?? false { startFourWeeks(for: cause, from: day) }
         }
         let squat = Key(.squat, .squat), hip = Key(.hipExtension, .hipExtension)
         // A raise that hasn't been tried yet isn't an old weight.
         if let old = tracks[squat]!.old ?? tracks[squat]!.wentUpFrom ?? tracks[squat]!.weight {
-            returnToSquats(&tracks[squat]!, old: old, setOffAt: setOffAt)
+            returnToSquats(&tracks[squat]!, old: old)
         }
         returnToHipExtensions(&tracks[hip]!)
     }

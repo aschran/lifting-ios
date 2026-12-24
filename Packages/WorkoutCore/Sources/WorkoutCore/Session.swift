@@ -197,8 +197,10 @@ public struct Session: Sendable {
             let before = record.recommended(exercise)
             let up = next.weight.flatMap { new in before.flatMap { new > $0 ? $0 : nil } }
             let step = next.weight.flatMap { coach.stepUp(from: $0, in: exercise) }
+            // No shortcut back up right after pain.
+            let hurts = record.pain.contains { $0.exercise == exercise } || next.isComingBackFromPain
             return NextTime(slot: record.slot, exercise: exercise, weight: next.weight, isPaused: false, upFrom: up,
-                            reason: next.reason, bigStep: up == nil && step?.isBig == true ? step?.weight : nil)
+                            reason: next.reason, bigStep: up == nil && !hurts && step?.isBig == true ? step?.weight : nil)
         }
     }
 }
