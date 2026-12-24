@@ -38,6 +38,81 @@ import Testing
         #expect(gym.phone.nextWeight(.benchB, .bench)?.weight == 190)
     }
 
+    @Test func aSlipOfTenTimesTheWeightDisappears() throws {
+        let gym = try Gym()
+        gym.skipTo(.b)
+        gym.phone.start()
+        while let ref = gym.state.current?.ref {
+            gym.lift(9)
+            if ref.slot == .row { gym.act(.phone, .corrected(ref, weight: 1130, reps: 9, repsLeft: 1)) }
+        }
+        gym.act(.phone, .answeredWeight(.row, .row, .keep))
+        gym.phone.finish()
+        for _ in 1...2 {
+            gym.days(7)
+            gym.phone.setWeight(110, .row, .row)
+            gym.skipTo(.b)
+            gym.workout { _, _ in 9 }
+        }
+        let before = gym.phone.nextWeight(.row, .row)
+        #expect(gym.phone.log.coach.stepUp(from: 1100, in: .row)?.weight == 1130)
+        for number in 1...3 { gym.phone.correct(gym.phone.log.workouts[0].id, .row, number, weight: 113, reps: 9, repsLeft: 1, note: "") }
+        let coach = gym.phone.log.coach
+        #expect(coach.stepUp(from: 1100, in: .row) == nil)
+        #expect(coach.stepUp(from: 110, in: .row)?.weight == 113)
+        #expect(gym.phone.nextWeight(.row, .row)?.weight == before?.weight)
+        #expect(ProgressSummary(gym.phone.log, .row)?.points.map(\.weight) == [113, 110, 110])
+    }
+
+    @Test func tooHeavyStillCountsAfterGoingLighter() throws {
+        let gym = try Gym()
+        for _ in 1...2 {
+            gym.skipTo(.b)
+            gym.phone.start()
+            gym.lift(3, left: 0)
+            gym.act(.phone, .changedWeight(.benchB, 155))
+            while gym.state.current != nil { gym.lift(9) }
+            gym.phone.finish()
+            gym.days(7)
+        }
+        #expect(gym.phone.nextWeight(.benchB, .bench)!.weight! < 185)
+    }
+
+    @Test func aNewProgramNeverJudgesOldWorkoutsAgain() async throws {
+        let gym = try Gym()
+        goodBench(gym)
+        let before = gym.phone.log.coach
+        gym.restartPhone(program: "9.0")
+        #expect(gym.phone.log.base?.program == Program.version)
+        #expect(gym.phone.log.entries.isEmpty)
+        #expect(gym.phone.log.coach == before)
+        #expect(gym.phone.log.workouts.count == 1)
+        // The count toward an increase goes on.
+        gym.skipTo(.b)
+        gym.workout { slot, number in slot == .benchB ? (number == 1 ? 8 : 7) : 9 }
+        #expect(gym.phone.nextWeight(.benchB, .bench)?.weight == 190)
+        // A new phone starts from the same place.
+        #expect(await gym.phone.connect(gym.github.goodKey))
+        let new = try Gym(Settings())
+        new.time = gym.time
+        new.github.files = gym.github.files
+        #expect(await new.phone.connect(new.github.goodKey))
+        #expect(new.phone.log.coach == gym.phone.log.coach)
+        #expect(new.phone.waiting == 0)
+    }
+
+    @Test func settingsThatArriveLateCountFromThen() async throws {
+        let gym = try Gym(Settings())
+        gym.skipTo(.a)
+        gym.workout()
+        let squat = gym.phone.nextWeight(.squat, .squat)?.weight
+        #expect(squat != nil)
+        gym.github.files = [GitHubLog.settingsPath: Data(PrivateLog.example.utf8)]
+        #expect(await gym.phone.connect(gym.github.goodKey))
+        #expect(gym.phone.nextWeight(.squat, .squat)?.weight == squat)
+        #expect(gym.phone.nextWeight(.row, .row)?.weight == 110)
+    }
+
     @Test func aWeightSetByHandSinceWins() throws {
         let gym = try Gym()
         goodBench(gym)

@@ -3,11 +3,11 @@
 /// Nothing is remembered between uses: the coach replays the whole log each time. So correcting an old
 /// set corrects everything after it. A workout still in progress can be the last entry, to see what one
 /// finished exercise means for next time. For what to do today, keep the plan made before it started.
-public struct Coach: Sendable {
+public struct Coach: Equatable, Codable, Sendable {
     typealias Key = Settings.Key
 
     /// Why a slot's original exercise is on hold.
-    private enum Hold: Equatable {
+    private enum Hold: Equatable, Codable {
         /// No weight was pain-free. Ends after two calm turns.
         case untilSettled(calmTurns: Int)
         /// Bodyweight was too hard. Ends when the original is done again.
@@ -16,11 +16,16 @@ public struct Coach: Sendable {
         case dropped
     }
 
-    private struct BackPain {
+    private struct SetOff: Equatable, Codable {
+        var began: CalendarDay
+        var workout: CalendarDay
+    }
+
+    private struct BackPain: Equatable, Codable {
         /// Workouts in a row with no back pain, while it lasts. `nil` when it is over.
         var calmWorkouts: Int?
         /// The latest time each exercise set it off, and the workout that did.
-        var setOff: [Exercise: (began: CalendarDay, workout: CalendarDay)] = [:]
+        var setOff: [Exercise: SetOff] = [:]
         var returns: [Exercise: CalendarDay] = [:]
         /// When it began during squats, the day of those squats. If it still hurts after that workout, the
         /// four weeks start.
@@ -38,7 +43,7 @@ public struct Coach: Sendable {
     /// Losing reps longer ago than this no longer counts as slipping now.
     private static let recently = 21
 
-    private let settings: Settings
+    private var settings: Settings
     private var weights: [Exercise: Weights]
     private var tracks: [Key: Track] = [:]
     private var holds: [Slot: Hold] = [:]
@@ -54,7 +59,9 @@ public struct Coach: Sendable {
     /// - Parameter log: everything so far. Entries on the same day must be in the order they happened.
     public init(settings: Settings, log: [LogEntry]) {
         self.settings = settings
-        weights = Self.realWeights(settings, log)
+        weights = Self.realWeights(Dictionary(uniqueKeysWithValues: Exercise.allCases.map {
+            ($0, settings.weights[$0] ?? $0.usualWeights)
+        }), log)
         for rules in Program.slots {
             for exercise in [rules.exercise, rules.replacement].compactMap({ $0 }) {
                 let key = Key(rules.slot, exercise)
@@ -67,6 +74,30 @@ public struct Coach: Sendable {
                 tracks[key] = track
             }
         }
+        replay(log)
+    }
+
+    /// Goes on from an earlier result, without judging what led to it again. Used when the program changes,
+    /// so that new rules only apply to new workouts.
+    public init(continuing earlier: Coach, log: [LogEntry]) {
+        self = earlier
+        weights = Self.realWeights(earlier.weights, log)
+        replay(log)
+    }
+
+    /// Personal settings that arrive after the first workouts. They count from now on, and starting weights
+    /// only where there is no weight yet.
+    public func adopting(_ new: Settings) -> Coach {
+        var copy = self
+        copy.settings = new
+        for (key, weight) in new.startingWeights where copy.tracks[key]?.weight == nil && lastDone[key.exercise] == nil {
+            copy.tracks[key]?.move(to: weight, "Starting weight.")
+        }
+        for (exercise, weights) in new.weights where lastDone[exercise] == nil { copy.weights[exercise] = weights }
+        return copy
+    }
+
+    private mutating func replay(_ log: [LogEntry]) {
         let inOrder = log.enumerated().sorted { ($0.element.day, $0.offset) < ($1.element.day, $1.offset) }
         for (_, entry) in inOrder { apply(entry) }
     }
@@ -150,10 +181,8 @@ public struct Coach: Sendable {
 
     /// The known or usual weights, corrected by the log. Any weight that was lifted is real, except on days
     /// marked "today only", which may have been at another gym.
-    private static func realWeights(_ settings: Settings, _ log: [LogEntry]) -> [Exercise: Weights] {
-        var weights = Dictionary(uniqueKeysWithValues: Exercise.allCases.map {
-            ($0, settings.weights[$0] ?? $0.usualWeights)
-        })
+    private static func realWeights(_ start: [Exercise: Weights], _ log: [LogEntry]) -> [Exercise: Weights] {
+        var weights = start
         for case .weightCorrected(_, let exercise, let guess, let real) in log {
             weights[exercise]!.correct(guess, to: real)
         }
@@ -163,7 +192,7 @@ public struct Coach: Sendable {
                 for set in workout.sets where !workout.handChanges.contains(where: {
                     $0.slot == set.slot && $0.exercise == set.exercise && $0.scope == .todayOnly
                 }) {
-                    weights[set.exercise]!.add(set.weight)
+                    weights[set.exercise]!.add(set.correctedWeight ?? set.weight)
                 }
             case .weightSet(_, _, let exercise, let weight): weights[exercise]!.add(weight)
             default: break
@@ -611,7 +640,7 @@ public struct Coach: Sendable {
         if let last = back.setOff[cause], last.workout != workout, day - last.began <= Self.sixMonths {
             back.replacedForGood.insert(cause)
         }
-        back.setOff[cause] = (day, workout)
+        back.setOff[cause] = SetOff(began: day, workout: workout)
         back.returns[cause] = day + Self.daysOffAfterBackPain
     }
 }

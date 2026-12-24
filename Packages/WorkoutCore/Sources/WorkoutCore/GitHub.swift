@@ -37,6 +37,7 @@ public struct GitHubLog: Sendable {
     public static let folder = "app/"
     public static let settingsPath = folder + "settings.json"
     public static let changesPath = folder + "changes.json"
+    public static let basePath = folder + "rules-start.json"
     public static let workoutsPath = folder + "workouts"
 
     private let key: String

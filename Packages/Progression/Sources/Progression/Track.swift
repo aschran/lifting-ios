@@ -1,5 +1,5 @@
 /// Where one exercise in one slot stands.
-struct Track: Sendable {
+struct Track: Equatable, Codable, Sendable {
     /// The weight for next time. `nil` until found.
     var weight: Double?
     var reason: String

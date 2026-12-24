@@ -61,7 +61,10 @@ public enum Finding {
                 : Suggestion(weight: weight, why: "Stay at \(exercise.describe(weight)). There is nothing lighter.")
         }
         if last.reps >= target.reps.upperBound && left > target.repsLeft {
-            let share = left >= 4 ? 1.25 : 1.1
+            // Four left can mean exactly four, so bigger steps would overshoot. Less for low reps, and while
+            // easing in, which is when more than the program's usual reps are left.
+            let isEasingIn = target.repsLeft >= 3
+            let share = left >= 4 && target.reps.upperBound > 8 && !isEasingIn ? 1.15 : 1.1
             let weight = max(rounded(last.weight * share), last.weight + step)
             return Suggestion(weight: weight, why: "That was easy. Try \(exercise.describe(weight)).")
         }

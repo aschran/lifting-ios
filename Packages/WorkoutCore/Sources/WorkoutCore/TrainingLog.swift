@@ -69,14 +69,25 @@ public struct Change: Codable, Equatable, Identifiable, Sendable {
     }
 }
 
+/// Where every exercise stood at one moment. When the program changes, the new rules go on from the last
+/// one of these, so workouts done under the old rules are never judged again.
+public struct Checkpoint: Codable, Equatable, Sendable {
+    public var program: String
+    /// Everything up to and including then is already in it.
+    public var through: Stamp
+    public var coach: Coach
+}
+
 /// Everything the next weights depend on.
 public struct TrainingLog: Equatable, Sendable {
     public var settings: Settings
     /// Oldest first.
     public private(set) var workouts: [WorkoutFile]
     public private(set) var changes: [Change]
+    public var base: Checkpoint?
 
-    public init(settings: Settings = Settings(), workouts: [WorkoutFile] = [], changes: [Change] = []) {
+    public init(settings: Settings = Settings(), workouts: [WorkoutFile] = [], changes: [Change] = [], base: Checkpoint? = nil) {
+        self.base = base
         self.settings = settings
         self.workouts = workouts.sorted { ($0.started, $0.id.uuidString) < ($1.started, $1.id.uuidString) }
         self.changes = changes
@@ -84,7 +95,8 @@ public struct TrainingLog: Equatable, Sendable {
 
     /// Adds a workout, or replaces it if it is already there.
     public mutating func save(_ workout: WorkoutFile) {
-        self = TrainingLog(settings: settings, workouts: workouts.filter { $0.id != workout.id } + [workout], changes: changes)
+        self = TrainingLog(settings: settings, workouts: workouts.filter { $0.id != workout.id } + [workout], changes: changes,
+                           base: base)
     }
 
     public mutating func add(_ change: Change) { changes.append(change) }
@@ -95,12 +107,20 @@ public struct TrainingLog: Equatable, Sendable {
     public var entries: [LogEntry] {
         let all = workouts.map { (at: $0.started, isChange: 0, entries: $0.entries) }
             + changes.map { (at: $0.at, isChange: 1, entries: [$0.entry]) }
-        return all.enumerated()
+        return all.filter { entry in base.map { entry.at > $0.through } ?? true }.enumerated()
             .sorted { ($0.element.at, $0.element.isChange, $0.offset) < ($1.element.at, $1.element.isChange, $1.offset) }
             .flatMap(\.element.entries)
     }
 
-    public var coach: Coach { Coach(settings: settings, log: entries) }
+    public var coach: Coach {
+        base.map { Coach(continuing: $0.coach, log: entries) } ?? Coach(settings: settings, log: entries)
+    }
+
+    /// Now, for a later change of program.
+    func checkpoint(program: String, now: Stamp) -> Checkpoint {
+        let latest = [now, workouts.last?.started, changes.map(\.at).max(), base?.through].compactMap { $0 }.max()!
+        return Checkpoint(program: program, through: latest, coach: coach)
+    }
 
     /// Whether something newer has already changed this exercise's weight, so that correcting an old
     /// workout must leave the weight alone.

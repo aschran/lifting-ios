@@ -7,8 +7,14 @@ public struct LoggedSet: Equatable, Codable, Sendable {
     public var reps: Int
     /// 4 means 4 or more. `nil` means it was not logged.
     public var repsLeft: Int?
+    /// What was really lifted, when `weight` was a slip that was corrected after newer workouts. The rules
+    /// keep `weight`, so newer weights don't change, but it isn't taken for a real weight of the machine.
+    public var correctedWeight: Double?
 
-    public init(_ slot: Slot, _ exercise: Exercise, weight: Double, reps: Int, repsLeft: Int?) {
+    public init(
+        _ slot: Slot, _ exercise: Exercise, weight: Double, reps: Int, repsLeft: Int?, correctedWeight: Double? = nil
+    ) {
+        self.correctedWeight = correctedWeight
         self.slot = slot
         self.exercise = exercise
         self.weight = weight

@@ -6,11 +6,20 @@ public struct RulesContext: Codable, Equatable, Sendable {
     public var entries: [LogEntry]
     /// Changes made since it started that only count next time, such as a weight set in Settings.
     public var later: [LogEntry]
+    /// Where the rules start from, after a change of program.
+    public var base: Coach?
 
-    public init(settings: Settings = Settings(), entries: [LogEntry] = [], later: [LogEntry] = []) {
+    public init(settings: Settings = Settings(), entries: [LogEntry] = [], later: [LogEntry] = [], base: Coach? = nil) {
+        self.base = base
         self.settings = settings
         self.entries = entries
         self.later = later
+    }
+}
+
+extension RulesContext {
+    func coach(adding new: [LogEntry]) -> Coach {
+        base.map { Coach(continuing: $0, log: entries + new) } ?? Coach(settings: settings, log: entries + new)
     }
 }
 
@@ -88,7 +97,7 @@ public struct Session: Sendable {
     public func coach(now: Date) -> Coach { Self.coach(context, state.file(app: "", now: now)) }
 
     static func coach(_ context: RulesContext, _ file: WorkoutFile) -> Coach {
-        Coach(settings: context.settings, log: context.entries + file.entries + context.later)
+        context.coach(adding: file.entries + context.later)
     }
 
     // MARK: - The next weight on a machine
@@ -242,9 +251,9 @@ extension TrainingLog {
     /// As it was before a workout that started then. Hand-set weights since are kept apart.
     public func context(before started: Stamp) -> RulesContext {
         let earlier = TrainingLog(settings: settings, workouts: workouts.filter { $0.started < started },
-                                  changes: changes.filter { $0.at < started })
+                                  changes: changes.filter { $0.at < started }, base: base)
         return RulesContext(settings: settings, entries: earlier.entries,
-                            later: changes.filter { $0.at >= started }.map(\.entry))
+                            later: changes.filter { $0.at >= started }.map(\.entry), base: base?.coach)
     }
 
     /// Questions left from a finished workout.

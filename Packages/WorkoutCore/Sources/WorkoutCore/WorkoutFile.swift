@@ -218,7 +218,9 @@ extension WorkoutFile {
             let original = record.rulesUse
             for set in original?.sets ?? record.sets where set.bonus != true {
                 guard set.isDone, let weight = set.weight, let reps = set.reps, let order = set.order else { continue }
-                sets.append((order, LoggedSet(record.slot, set.exercise, weight: weight, reps: reps, repsLeft: set.repsLeft)))
+                let now = original == nil ? nil : record.sets.first { $0.number == set.number }?.weight
+                sets.append((order, LoggedSet(record.slot, set.exercise, weight: weight, reps: reps, repsLeft: set.repsLeft,
+                                              correctedWeight: now == weight ? nil : now)))
             }
             let lighter = original?.lighterWeight ?? record.lighterWeight
             for pain in record.pain {

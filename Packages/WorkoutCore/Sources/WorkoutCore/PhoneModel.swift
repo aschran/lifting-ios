@@ -62,6 +62,7 @@ public final class PhoneModel {
     @ObservationIgnored private let keys: any KeyKeeper
     @ObservationIgnored private let http: any HTTP
     @ObservationIgnored private let app: String
+    @ObservationIgnored private let program: String
     @ObservationIgnored public let now: () -> Date
     @ObservationIgnored private var digests: [String: String] = [:]
     @ObservationIgnored private var watchEvents: [UUID: Int] = [:]
@@ -70,22 +71,31 @@ public final class PhoneModel {
     @ObservationIgnored private var planCache: (day: CalendarDay, letter: Letter, plan: WorkoutPlan)?
 
     public init(store: FileStore, keys: any KeyKeeper, http: any HTTP = Internet(), app: String,
-                now: @escaping () -> Date = Date.init) {
+                program: String = Program.version, now: @escaping () -> Date = Date.init) {
         self.store = store
         self.keys = keys
         self.http = http
         self.app = app
+        self.program = program
         self.now = now
         let saved = store.workouts()
         let settings = store.load(Settings.self, from: "settings") ?? Settings()
-        log = TrainingLog(settings: settings, workouts: saved.workouts, changes: store.load([Change].self, from: "changes") ?? [])
+        log = TrainingLog(settings: settings, workouts: saved.workouts, changes: store.load([Change].self, from: "changes") ?? [],
+                          base: store.load(Checkpoint.self, from: "rules-start"))
         memory = store.load(Memory.self, from: "memory") ?? Memory()
         unreadableFiles = saved.unreadable
         letter = .a
+        // The program changed with this version of the app: go on from where the old one left off.
+        if let last = store.load(Checkpoint.self, from: "rules-now"), last.program != program {
+            _ = trySaving { try store.save(last, as: "rules-start") }
+            log.base = last
+        }
         letter = log.coach.nextLetter
         resume()
         for workout in log.workouts { digests[GitHubLog.path(for: workout)] = Self.digest(workout) }
         if !log.changes.isEmpty { digests[GitHubLog.changesPath] = Self.digest(log.changes) }
+        if let base = log.base { digests[GitHubLog.basePath] = Self.digest(base) }
+        saveCheckpoint()
         resetToday()
         if let state = session?.state, let running = state.running { draftReps = state[running.ref.slot]?.usualReps ?? 0 }
         verdict = Verdict(session, now: now())
@@ -135,6 +145,14 @@ public final class PhoneModel {
         return true
     }
 
+    /// Kept up to date, because the old rules are gone once a new version of the app opens. Not during a
+    /// workout, which is judged when it ends.
+    private func saveCheckpoint() {
+        guard session == nil else { return }
+        let checkpoint = log.checkpoint(program: program, now: Stamp(now()))
+        try? store.save(checkpoint, as: "rules-now")
+    }
+
     private func remember(_ change: (inout Memory) -> Void) {
         var new = memory
         change(&new)
@@ -176,6 +194,7 @@ public final class PhoneModel {
     public var nextLetter: Letter { coach.nextLetter }
 
     private func resetToday() {
+        saveCheckpoint()
         letter = coach.nextLetter
         backHurts = nil
         resetList()
@@ -378,7 +397,8 @@ public final class PhoneModel {
             // The phone thought it was forgotten, but the Watch was still going.
             if log[state.id] != nil {
                 store.removeWorkout(state.id)
-                log = TrainingLog(settings: log.settings, workouts: log.workouts.filter { $0.id != state.id }, changes: log.changes)
+                log = TrainingLog(settings: log.settings, workouts: log.workouts.filter { $0.id != state.id }, changes: log.changes,
+                                  base: log.base)
             }
             session = Session(context: log.context(before: Stamp(state.beginning.time)), events: old + new)
             lastJournal = state.id
@@ -437,6 +457,7 @@ public final class PhoneModel {
     }
 
     private func refreshToday() {
+        saveCheckpoint()
         planCache = nil
         let usual = Station.usualOrder(for: plan)
         if Set(usual) != Set(order) { resetList() }
@@ -451,7 +472,7 @@ public final class PhoneModel {
     /// Updates exercises that haven't started, after a weight or an old workout was changed.
     private func replan(_ slots: [Slot]) {
         guard let session else { return }
-        let coach = Coach(settings: session.context.settings, log: session.context.entries)
+        let coach = session.context.coach(adding: [])
         for slot in slots {
             guard let line = session.state[slot], !line.isStarted, !line.switched else { continue }
             let new = coach.plan(for: slot, on: session.state.beginning.day)
@@ -577,6 +598,14 @@ public final class PhoneModel {
                 do {
                     let settings = try SettingsFile.read(data)
                     guard trySaving({ try store.save(settings, as: "settings") }) else { return }
+                    if !log.workouts.isEmpty || session != nil {
+                        // Too late to start with them, so they count from here.
+                        var base = log.checkpoint(program: program, now: Stamp(session?.state.beginning.time.addingTimeInterval(-1) ?? now()))
+                        base.coach = base.coach.adopting(settings)
+                        try store.save(base, as: "rules-start")
+                        log.base = base
+                        digests[GitHubLog.basePath] = Self.digest(base)
+                    }
                     log.settings = settings
                     remember {
                         $0.settingsLoaded = true
@@ -603,16 +632,23 @@ public final class PhoneModel {
             if let workout = try? JSONDecoder().decode(WorkoutFile.self, from: data) { files.append((path, data, workout)) }
         }
         let changes = try await github.read(GitHubLog.changesPath, connection)
+        let base = try await github.read(GitHubLog.basePath, connection)
         guard log.workouts.isEmpty, session == nil else { return }
         for file in files { save(file.workout) }
+        if let base, let old = try? JSONDecoder().decode(Checkpoint.self, from: base),
+           trySaving({ try store.save(old, as: "rules-start") }) {
+            log.base = old
+            digests[GitHubLog.basePath] = Self.digest(old)
+        }
         if let changes, let old = try? JSONDecoder().decode([Change].self, from: changes) {
             let all = old + log.changes.filter { change in !old.contains { $0.id == change.id } }
             guard trySaving({ try store.save(all, as: "changes") }) else { return }
-            log = TrainingLog(settings: log.settings, workouts: log.workouts, changes: all)
+            log = TrainingLog(settings: log.settings, workouts: log.workouts, changes: all, base: log.base)
             digests[GitHubLog.changesPath] = Self.digest(all)
         }
         remember { memory in
             for file in files { memory.uploaded[file.path] = Self.digest(file.data) }
+            if let base { memory.uploaded[GitHubLog.basePath] = Self.digest(base) }
             if let changes { memory.uploaded[GitHubLog.changesPath] = Self.digest(changes) }
         }
     }
@@ -654,6 +690,9 @@ public final class PhoneModel {
         }
         if isWaiting(GitHubLog.changesPath), !log.changes.isEmpty, let data = try? WorkoutFile.encoder.encode(log.changes) {
             return (GitHubLog.changesPath, data, "Weights and reports")
+        }
+        if isWaiting(GitHubLog.basePath), let base = log.base, let data = try? WorkoutFile.encoder.encode(base) {
+            return (GitHubLog.basePath, data, "Start of new rules")
         }
         return nil
     }
