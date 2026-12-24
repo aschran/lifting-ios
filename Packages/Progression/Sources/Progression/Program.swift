@@ -53,7 +53,7 @@ public enum Exercise: String, CaseIterable, Sendable {
         }
     }
 
-    /// "150 lb", or for bodyweight exercises "bodyweight" or "+10 lb".
+    /// "120 lb", or for bodyweight exercises "bodyweight" or "+20 lb".
     public func describe(_ weight: Double) -> String {
         if isBodyweight && weight == 0 { return "bodyweight" }
         let number = weight == weight.rounded() ? "\(Int(weight))" : "\(weight)"

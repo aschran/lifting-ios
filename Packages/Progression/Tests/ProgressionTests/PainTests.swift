@@ -69,8 +69,8 @@ import Testing
         #expect(bench.next == 160)
         bench.did(6, 6, 6, 6)
         #expect(bench.next == 175)
-        bench.add(sets(.benchB, at: 140, [6, 6, 6, 6]), change: .fromNowOn)
-        #expect(bench.next == 140)
+        bench.add(sets(.benchB, at: 130, [6, 6, 6, 6]), change: .fromNowOn)
+        #expect(bench.next == 130)
         bench.log.append(.weightSet(bench.day, .benchB, .bench, 200))
         #expect(bench.next == 200)
         bench.did(8, 7, 6, 6)
@@ -440,11 +440,11 @@ import Testing
 
     @Test func neverRaisesTheSquat() {
         // Already back at 100 after another pain, when the back hurts too.
-        let knee = workout(0, .a, sets(.squat, at: 200, [5]), [Pain(.squat, .squat, .elsewhere, painFree: .weight(100))])
-        let during = coach(knee, workout(7, .a, sets(.squat, at: 100, [5]), [Pain(.squat, .squat, .lowerBack)]),
+        let earlier = workout(0, .a, sets(.squat, at: 200, [5]), [Pain(.squat, .squat, .elsewhere, painFree: .weight(100))])
+        let during = coach(earlier, workout(7, .a, sets(.squat, at: 100, [5]), [Pain(.squat, .squat, .lowerBack)]),
                            workout(8, .b, back: false), workout(9, .c, back: false))
         #expect(during.plan(for: .squat, on: start + 14).prescription?.weight == 75)
-        let after = coach(knee, .backPain(began: start + 20), workout(21, .b, back: false), workout(23, .c, back: false))
+        let after = coach(earlier, .backPain(began: start + 20), workout(21, .b, back: false), workout(23, .c, back: false))
         #expect(after.plan(for: .squat, on: start + 28).prescription?.weight == 100)
 
         let lighter = coach(workout(0, .a, squats, [Pain(.squat, .squat, .lowerBack, painFree: .weight(100))]),
@@ -478,9 +478,9 @@ import Testing
     }
 
     @Test func beltSquatsThatHurtTheBackAreSkippedEverywhere() {
-        let kneeOnLegExtension = workout(1, .c, sets(.legExtension, at: 80, [10]),
+        let legExtensionHurts = workout(1, .c, sets(.legExtension, at: 80, [10]),
                                          [Pain(.legExtension, .legExtension, .elsewhere, painFree: .none)])
-        let coach = coach(workout(0, .a, squats), kneeOnLegExtension, .backPain(began: start + 2),
+        let coach = coach(workout(0, .a, squats), legExtensionHurts, .backPain(began: start + 2),
                           workout(3, .b, back: false), workout(5, .d, back: false),
                           workout(7, .a, sets(.squat, .beltSquat, at: 90, [10]), [Pain(.squat, .beltSquat, .lowerBack)]))
         #expect(coach.plan(for: .squat, on: start + 9).prescription == nil)
