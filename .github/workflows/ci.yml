@@ -32,7 +32,7 @@ jobs:
     needs: test
     if: needs.test.outputs.needs-mac == 'true'
     runs-on: xcode-27
-    timeout-minutes: 150
+    timeout-minutes: 165
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,7 +48,7 @@ jobs:
         id: phone
         if: ${{ !cancelled() && steps.apps.outcome == 'success' }}
         run: scripts/screenshots.sh start
-        timeout-minutes: 24
+        timeout-minutes: 32
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always() # shows what kept the Mac busy
         timeout-minutes: 5

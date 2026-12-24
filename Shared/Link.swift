@@ -58,7 +58,8 @@ final class Link: NSObject {
             }
         }
         if isNewLive && data.count < Self.liveLimit {
-            session.sendMessageData(data, replyHandler: nil) { _ in }
+            // Called in the background. Without `@Sendable` it would count as main-thread code, and Swift stops the app.
+            session.sendMessageData(data, replyHandler: nil) { @Sendable _ in }
             lastSentLive = message
         }
     }

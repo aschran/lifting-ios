@@ -148,6 +148,8 @@ final class AppHost {
 
     private func act(_ action: PopUpAction) {
         guard phone.allowsTap() || { if case .changeReps = action { true } else { false } }() else { return }
+        // Until the pop-up shows it.
+        keepAwake(for: 2)
         switch action {
         case .start: phone.startSet(timed: true)
         case .alreadyDid: phone.startSet(timed: false)

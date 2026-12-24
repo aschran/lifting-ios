@@ -139,6 +139,14 @@ struct WeightPicker: View {
     @FocusState private var hasKeyboard: Bool
 
     var body: some View {
+        VStack(spacing: 2) {
+            picker
+            // The number keyboard has no key for this, and toolbars above it don't reliably show in sheets.
+            if isEditing { TextLink("Done") { hasKeyboard = false } }
+        }
+    }
+
+    private var picker: some View {
         PlusMinus(noun: "weight", change: { step in
             isEditing = false
             weight = max(Finding.lightest(exercise), weight + Double(step) * Finding.step(exercise))
@@ -150,14 +158,6 @@ struct WeightPicker: View {
                     .onAppear { hasKeyboard = true }
                     .onChange(of: text) { if let typed = Exercise.typedWeight(text) { weight = typed } }
                     .onChange(of: hasKeyboard) { if !hasKeyboard { isEditing = false } }
-                    .toolbar {
-                        ToolbarItemGroup(placement: .keyboard) {
-                            if hasKeyboard {
-                                Spacer()
-                                Button("Done") { hasKeyboard = false }
-                            }
-                        }
-                    }
             } else {
                 Button {
                     text = weight == 0 ? "" : Exercise.number(weight)
@@ -252,18 +252,15 @@ struct NoteField: View {
     @FocusState private var hasKeyboard: Bool
 
     var body: some View {
-        Text("Note").size(16, .bold)
+        HStack {
+            Text("Note").size(16, .bold)
+            Spacer()
+            if hasKeyboard { TextLink("Done") { hasKeyboard = false }.padding(.vertical, -7) }
+        }
+        .frame(minHeight: 30)
         TextField("Optional", text: $note, axis: .vertical)
             .lineLimit(3...8)
             .focused($hasKeyboard)
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    if hasKeyboard {
-                        Spacer()
-                        Button("Done") { hasKeyboard = false }
-                    }
-                }
-            }
             .padding(11)
             .background(.white, in: .rect(cornerRadius: 12))
             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(Color(hex: 0xb9bfca), lineWidth: 1.5) }

@@ -29,7 +29,13 @@ targets:
   Lifting:
     type: application
     platform: iOS
-    sources: [App, Shared, PopUpShared]
+    sources:
+      - App
+      - Shared
+      - PopUpShared
+      # Apple requires the reasons for some system calls.
+      - path: Config/PrivacyInfo.xcprivacy
+        buildPhase: resources
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.schran.lifting
@@ -47,7 +53,12 @@ targets:
   LiftingPopUp:
     type: app-extension
     platform: iOS
-    sources: [PopUp, PopUpShared]
+    sources:
+      - PopUp
+      - PopUpShared
+      # Apple requires the reasons for some system calls.
+      - path: Config/PrivacyInfo.xcprivacy
+        buildPhase: resources
     info:
       path: Config/Generated/PopUp-Info.plist
       properties:
@@ -64,12 +75,18 @@ targets:
   LiftingWatch:
     type: application
     platform: watchOS
-    sources: [Watch, Shared]
+    sources:
+      - Watch
+      - Shared
+      # Apple requires the reasons for some system calls.
+      - path: Config/PrivacyInfo.xcprivacy
+        buildPhase: resources
     info:
       path: Config/Generated/Watch-Info.plist
       properties:
-        # Apple asks for audio too, or buzzes may not work with the wrist down.
-        WKBackgroundModes: [workout-processing, audio]
+        WKBackgroundModes: [workout-processing]
+        # Apple asks for this too, or buzzes may not work with the wrist down.
+        UIBackgroundModes: [audio]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.schran.lifting.watchkitapp
