@@ -34,18 +34,38 @@ pick() { # sdk, runtime platform, device name pattern
 limit() { local seconds=$1; shift; perl -e 'alarm shift; exec @ARGV or die' "$seconds" "$@"; }
 say() { echo "$(date -u +%H:%M:%S) $*"; }
 
+# What keeps this Mac busy.
+busy() {
+  say "Load $(sysctl -n vm.loadavg), free memory$(memory_pressure -Q | awk -F: '/free/{print $2}')"
+  ps -Aceo %cpu,rss,comm -r | sed -n "1,${1:-6}p"
+}
+
+# A simulator that has just started for the first time keeps the whole Mac busy for minutes.
+settle() {
+  local i
+  for ((i = 0; i < 20; i++)); do
+    sysctl -n vm.loadavg | awk '{exit !($2 < 8)}' && break
+    ((i % 4)) || busy
+    sleep 15
+  done
+  say "Settled"
+}
+
 boot() { # udid, app
+  # This Mac is too small for two simulators at once.
+  limit 90 xcrun simctl shutdown all || true
   say "Starting the simulator"
-  limit 300 xcrun simctl bootstatus "$1" -b >/dev/null
-  limit 120 xcrun simctl install "$1" "$2"
+  limit 480 xcrun simctl bootstatus "$1" -b >/dev/null || { say "Didn't start"; busy 15; exit 1; }
+  settle
+  limit 240 xcrun simctl install "$1" "$2" || limit 240 xcrun simctl install "$1" "$2" || { say "Didn't install"; busy 15; exit 1; }
   say "Installed"
 }
 
 shoot() { # udid, bundle id, folder, prefix, screens
   local id=$1 bundle=$2 folder=$3 prefix=$4 pid cpu; shift 4
   for screen in "$@"; do
-    pid=$(limit 40 xcrun simctl launch --terminate-running-process "$id" "$bundle" -demo "$prefix$screen" | awk '{print $NF}') \
-      || { say "$screen didn't start"; failed=1; continue; }
+    pid=$(limit 60 xcrun simctl launch --terminate-running-process "$id" "$bundle" -demo "$prefix$screen" | awk '{print $NF}') \
+      || { say "$screen didn't start"; failed=1; busy; continue; }
     sleep 4
     limit 30 xcrun simctl io "$id" screenshot --type=jpeg "$folder/$screen.jpg" >/dev/null 2>&1 || { say "No picture of $screen"; failed=1; }
     # Simulated apps are ordinary processes of this Mac. A screen at rest should hardly use the processor.
@@ -57,6 +77,8 @@ shoot() { # udid, bundle id, folder, prefix, screens
   done
 }
 
+# Kept with the pictures, because the log of a job that dies is lost.
+exec > >(tee -a "$OUT/report.txt") 2>&1
 failed=0
 phone=$(pick iphonesimulator iOS '^iPhone \d+ Pro$')
 watch=$(pick watchsimulator watchOS '^Apple Watch Series \d+ \(46mm\)$')
@@ -78,9 +100,8 @@ phone)
 tests)
   xcodebuild test-without-building -project Lifting.xcodeproj -scheme Lifting -destination "id=$phone" \
     -derivedDataPath "$DERIVED" -parallel-testing-enabled NO -test-timeouts-enabled YES \
-    -default-test-execution-time-allowance 120 -maximum-test-execution-time-allowance 180 >"$OUT/tests.log" 2>&1 || failed=1
+    -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 400 >"$OUT/tests.log" 2>&1 || failed=1
   grep -E "error:|Test Case .*(passed|failed)|\*\* TEST" "$OUT/tests.log" || tail -30 "$OUT/tests.log"
-  limit 60 xcrun simctl shutdown "$phone" || true
   ;;
 watch)
   boot "$watch" "$DERIVED/Build/Products/Debug-watchsimulator/LiftingWatch.app"
@@ -88,4 +109,5 @@ watch)
   shoot "$watch" com.schran.lifting.watchkitapp "$OUT/watch" watch- $WATCH_SCREENS
   ;;
 esac
+[[ $1 == phone ]] || limit 90 xcrun simctl shutdown all || true # the tests go on with the phone
 exit $failed
