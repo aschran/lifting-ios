@@ -50,7 +50,7 @@ import Testing
         let p = PhoneModel(store: try FileStore(new.folder.appending(path: "p2")), keys: new.keys, http: new.github, app: "t", program: "9.0", logic: 99, now: { MainActor.assumeIsolated { new.time } })
         new.github.files = old.github.files
         #expect(await p.connect(new.github.goodKey))
-        #expect(p.log.workouts.allSatisfy { $0.program == "1.5" })
+        #expect(p.log.workouts.allSatisfy { $0.program == Program.version })
         #expect(p.log.base != nil || p.log.entries.isEmpty, "old workouts are judged by the new rules")
     }
     // Restored from a backup made before the last workout.
