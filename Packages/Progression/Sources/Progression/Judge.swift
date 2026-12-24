@@ -129,6 +129,8 @@ struct Judge {
             let logged = sets.compactMap(\.repsLeft)
             guard logged.count == sets.count else { return false }
             guard logged.allSatisfy({ $0 >= 4 }) else {
+                // A poor result after breaking a fixed order is ignored, so the slow start isn't over.
+                if cameTooLate && shortfall(bigStep: false) != nil { return false }
                 track.slowStart = nil
                 return false
             }

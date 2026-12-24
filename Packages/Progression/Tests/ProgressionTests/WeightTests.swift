@@ -290,6 +290,56 @@ import Testing
         #expect(row.next == 105)
     }
 
+    /// One set of each exercise in turn, as when equipment is busy.
+    func mixed(_ exercises: [LoggedSet]...) -> [LoggedSet] {
+        (0..<exercises.map(\.count).max()!).flatMap { turn in
+            exercises.compactMap { turn < $0.count ? $0[turn] : nil }
+        }
+    }
+
+    @Test func mixingSetsChangesNothingWithoutAFixedOrder() {
+        let settings = Settings(startingWeights: [
+            .init(.benchD, .bench): 120, .init(.chinUp, .chinUp): 20, .init(.lateralRaise, .lateralRaise): 100,
+        ])
+        let bench = sets(.benchD, at: 120, [10, 8, 8]), chins = sets(.chinUp, at: 20, [5, 5, 5])
+        let raises = sets(.lateralRaise, at: 100, [12, 10, 10, 3])  // the fourth is a bonus
+        func plans(_ sets: [LoggedSet]) -> [SlotPlan] {
+            let log = [0, 7].map { LogEntry.workout(Workout(start + $0, .d, sets: sets)) }
+            return Coach(settings: settings, log: log).plan(on: start + 14, letter: .d).slots
+        }
+        let inOrder = plans(bench + chins + raises)
+        #expect(plans(mixed(bench, chins, raises)) == inOrder)
+        #expect(plans(mixed(raises, bench, chins)) == inOrder)
+        #expect(inOrder.map { $0.prescription!.weight! } == [125, 17.5, 105])
+        #expect(inOrder[2].prescription?.nextWeightQuestion == .init(above: 100, guess: 105))
+    }
+
+    @Test func mixingSetsInAFixedOrder() {
+        let curls = sets(.legCurl, at: 80, [10, 10, 10])
+        func squat(_ reps: [Int], curlsAfter position: Int) -> Double? {
+            var squat = Weekly(.squat, at: 200)
+            for _ in 1...2 {
+                var all = sets(.squat, at: 200, reps)
+                all.insert(contentsOf: curls, at: position)
+                squat.add(all)
+            }
+            return squat.next
+        }
+        #expect(squat([8, 7, 6, 6], curlsAfter: 2) == 205)  // a good result counts
+        #expect(squat([4, 4, 4, 4], curlsAfter: 3) == 200)  // a poor one doesn't
+        #expect(squat([4, 4, 4, 4], curlsAfter: 4) == 190)  // unless every normal set came first
+    }
+
+    @Test func aPoorResultOutOfOrderDoesNotEndTheSlowStart() {
+        var hips = Weekly(.hipExtension, at: nil)
+        for _ in 1...3 { hips.did(12, 12, 12, left: 4) }
+        #expect(hips.next == 10)
+        hips.add(sets(.crunch, at: 100, [12]) + sets(.hipExtension, at: 10, [9, 8, 8], left: 1))
+        #expect(hips.next == 10)
+        hips.did(12, 12, 12, left: 4)
+        #expect(hips.next == 20)  // still adding weight after each workout
+    }
+
     @Test func allowedSwapsCountAsNormal() {
         var bench = Weekly(.benchB, at: 120)
         for _ in 1...2 { bench.add(sets(.row, at: 100, [10, 10, 10]) + sets(.benchB, at: 120, [4, 4, 4, 4])) }

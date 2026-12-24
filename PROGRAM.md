@@ -1,6 +1,6 @@
 # Training program
 
-**Version 1.4.** A four-day program for building muscle in short workouts. The app follows this document. Weights, gentle starts and other personal settings are not in this repo. The app loads them from private storage.
+**Version 1.5.** A four-day program for building muscle in short workouts. The app follows this document. Weights, gentle starts and other personal settings are not in this repo. The app loads them from private storage.
 
 ## Goals, in order
 
@@ -44,7 +44,7 @@ Do A, B, C, D in order, on whatever days suit. After a missed day, continue with
 
 - **"2 left"** means stopping when about two more good reps were possible. Also stop at the top of the range, even if it was easy.
 - **Use one weight for all sets** of an exercise. Reps are expected to drop from set to set.
-- **Rest** is between sets. There is no timer between exercises, except while triceps and curls alternate.
+- **Rest** is between sets of the same exercise. There is no timer before the first set of a new exercise. On returning to an exercise that already has sets, rest for whichever is longer: what's left of its own rest, or 1 minute after the set just done. Triceps and curls keep their own timing.
 - **Bonus sets** are for days with extra time and energy. They never count as missed and never affect weight changes.
 - **Triceps and curls** alternate on a machine with two pulleys, one side set up for each. With one pulley, set it low for both and swap the attachment. If curls are skipped, rest 1½ minutes between triceps sets.
 - **Hip extensions:** hold a weight plate against the chest once bodyweight is too easy.
@@ -64,6 +64,8 @@ The order above is the default. When equipment is busy, swap freely except where
 | **D** | All | Nothing | They don't get in each other's way much |
 
 The app shows what can be done next. It may warn about a fixed order but never blocks it.
+
+Sets of different exercises can be mixed, for example when equipment is busy, and count toward weight changes as normal. If the later exercise in a fixed order is started before the first one's last normal set, a poor result for the first one is ignored and a good one counts.
 
 ## Why each exercise is here
 
