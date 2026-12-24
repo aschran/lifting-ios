@@ -47,8 +47,10 @@ phone=$(pick iphonesimulator iOS '^iPhone \d+ Pro$')
 watch=$(pick watchsimulator watchOS '^Apple Watch Series \d+ \(46mm\)$')
 
 # Both builds first, so that one run shows every compile error.
-xcodebuild build-for-testing -quiet -project Lifting.xcodeproj -scheme Lifting -destination "id=$phone" -derivedDataPath "$DERIVED" || failed=1
-xcodebuild build -quiet -project Lifting.xcodeproj -scheme LiftingWatch -destination "id=$watch" -derivedDataPath "$DERIVED" || failed=1
+xcodebuild build-for-testing -quiet -project Lifting.xcodeproj -scheme Lifting -destination "id=$phone" -derivedDataPath "$DERIVED" \
+  -IDEBuildingContinueBuildingAfterErrors=YES ONLY_ACTIVE_ARCH=YES || failed=1
+xcodebuild build -quiet -project Lifting.xcodeproj -scheme LiftingWatch -destination "id=$watch" -derivedDataPath "$DERIVED" \
+  -IDEBuildingContinueBuildingAfterErrors=YES ONLY_ACTIVE_ARCH=YES || failed=1
 [ $failed = 0 ] || exit 1
 
 xcrun simctl bootstatus "$phone" -b >/dev/null

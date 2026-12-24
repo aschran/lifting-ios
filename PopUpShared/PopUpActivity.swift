@@ -14,6 +14,7 @@ struct PopUpAttributes: ActivityAttributes {
 @MainActor
 enum PopUpActions {
     static var perform: (PopUpAction) -> Void = { _ in }
+    static func run(_ action: PopUpAction) { perform(action) }
 }
 
 enum PopUpAction: Sendable {
@@ -27,7 +28,7 @@ struct StartSetIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Start set"
     static let isDiscoverable = false
     func perform() async throws -> some IntentResult {
-        await PopUpActions.perform(.start)
+        await PopUpActions.run(.start)
         return .result()
     }
 }
@@ -36,7 +37,7 @@ struct AlreadyDidIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Already did it"
     static let isDiscoverable = false
     func perform() async throws -> some IntentResult {
-        await PopUpActions.perform(.alreadyDid)
+        await PopUpActions.run(.alreadyDid)
         return .result()
     }
 }
@@ -45,7 +46,7 @@ struct FixLastSetIntent: LiveActivityIntent {
     static let title: LocalizedStringResource = "Fix last set"
     static let isDiscoverable = false
     func perform() async throws -> some IntentResult {
-        await PopUpActions.perform(.fix)
+        await PopUpActions.run(.fix)
         return .result()
     }
 }
@@ -59,7 +60,7 @@ struct ChangeRepsIntent: LiveActivityIntent {
     init(_ step: Int) { self.step = step }
 
     func perform() async throws -> some IntentResult {
-        await PopUpActions.perform(.changeReps(step))
+        await PopUpActions.run(.changeReps(step))
         return .result()
     }
 }
@@ -73,7 +74,7 @@ struct RepsLeftIntent: LiveActivityIntent {
     init(_ left: Int) { self.left = left }
 
     func perform() async throws -> some IntentResult {
-        await PopUpActions.perform(.repsLeft(left))
+        await PopUpActions.run(.repsLeft(left))
         return .result()
     }
 }

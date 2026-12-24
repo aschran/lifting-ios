@@ -130,7 +130,7 @@ struct HeartRate: View {
 
     var body: some View {
         if let rate = host.isDemo ? 118 : host.recorder.heartRate {
-            (Text("♥ ").foregroundStyle(.red) + Text("\(rate)").foregroundStyle(Paint.second))
+            Text("\(Text("♥").foregroundStyle(.red)) \(rate)").foregroundStyle(Paint.second)
                 .font(.system(size: 15, weight: .semibold)).monospacedDigit()
                 .accessibilityLabel("Heart rate \(rate)")
                 .at(left: 28, 35)

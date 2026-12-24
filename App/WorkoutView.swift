@@ -117,7 +117,7 @@ private struct LaterRow: View {
                 Button { host.sheet = .station(station) } label: {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(title(station, state)) + Text(isStarted ? " (paused)" : "").foregroundStyle(Paint.second)
+                            Text("\(title(station, state))\(Text(isStarted ? " (paused)" : "").foregroundStyle(Paint.second))")
                             if let late { Text("⚠ \(late.mark)").size(14, .semibold).foregroundStyle(Paint.warning) }
                         }
                         Spacer(minLength: 4)
@@ -161,7 +161,7 @@ struct SetRows: View {
                 let set = line.sets[number]!
                 Button { host.sheet = .set(SetRef(slot, number)) } label: {
                     HStack(spacing: 8) {
-                        Text(label(line, set, number)) + Text(set.note.isEmpty ? "" : " ✎")
+                        Text(label(line, set, number) + (set.note.isEmpty ? "" : " ✎"))
                         Spacer(minLength: 4)
                         if let done = set.performance {
                             if weights.count > 1 || line.isFinding { Text(done.exercise.label(done.weight)).second() }
