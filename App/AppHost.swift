@@ -158,12 +158,23 @@ final class AppHost {
 
     /// Asks the system for a little time in the background. It allows about 30 seconds.
     private func keepAwake(for seconds: TimeInterval) {
-        let app = UIApplication.shared
-        var id = UIBackgroundTaskIdentifier.invalid
-        id = app.beginBackgroundTask { app.endBackgroundTask(id) }
+        let time = BackgroundTime()
+        time.id = UIApplication.shared.beginBackgroundTask { MainActor.assumeIsolated { time.end() } }
         Task {
             try? await Task.sleep(for: .seconds(seconds))
-            app.endBackgroundTask(id)
+            time.end()
+        }
+    }
+
+    /// Has to be given back exactly once, also when the system wants it back early.
+    @MainActor
+    private final class BackgroundTime {
+        var id = UIBackgroundTaskIdentifier.invalid
+
+        func end() {
+            guard id != .invalid else { return }
+            UIApplication.shared.endBackgroundTask(id)
+            id = .invalid
         }
     }
 

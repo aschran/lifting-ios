@@ -51,7 +51,7 @@ settle() {
   say "Settled"
 }
 
-boot() { # udid, app
+boot() { # udid, app, bundle id
   # This Mac is too small for two simulators at once.
   limit 90 xcrun simctl shutdown all || true
   say "Starting the simulator"
@@ -59,6 +59,10 @@ boot() { # udid, app
   settle
   limit 240 xcrun simctl install "$1" "$2" || limit 240 xcrun simctl install "$1" "$2" || { say "Didn't install"; busy 15; exit 1; }
   say "Installed"
+  settle
+  # The first start of an app can take minutes here. After that, it takes seconds.
+  limit 240 xcrun simctl launch "$1" "$3" -demo first1 >/dev/null || say "The first start took too long"
+  sleep 5
 }
 
 used() { ps -o time= -p "$1" | awk -F: '{print int(($1 * 60 + $2) * 100)}'; }
@@ -107,7 +111,7 @@ build)
   say "Watch app built"
   ;;
 phone)
-  boot "$phone" "$DERIVED/Build/Products/Debug-iphonesimulator/Lifting.app"
+  boot "$phone" "$DERIVED/Build/Products/Debug-iphonesimulator/Lifting.app" com.schran.lifting
   # shellcheck disable=SC2086
   shoot "$phone" com.schran.lifting "$OUT/phone" "" $PHONE_SCREENS
   ;;
@@ -118,7 +122,7 @@ tests)
   grep -E "error:|Test Case .*(passed|failed)|\*\* TEST" "$OUT/tests.log" || tail -30 "$OUT/tests.log"
   ;;
 watch)
-  boot "$watch" "$DERIVED/Build/Products/Debug-watchsimulator/LiftingWatch.app"
+  boot "$watch" "$DERIVED/Build/Products/Debug-watchsimulator/LiftingWatch.app" com.schran.lifting.watchkitapp
   # shellcheck disable=SC2086
   shoot "$watch" com.schran.lifting.watchkitapp "$OUT/watch" watch- $WATCH_SCREENS
   ;;
