@@ -34,7 +34,7 @@ struct WatchRoot: View {
                 LiftingScreen(state: state, running: running, now: now)
             } else if let done = justDone(state, now) {
                 DoneScreen(state: state, completion: done)
-            } else if !isResting(state), let question = session.machineQuestion(now: now) {
+            } else if !isResting(state), let question = host.model.verdict.machineQuestion {
                 MachineScreen(question: question)
             } else {
                 switch state.phase {
@@ -290,7 +290,7 @@ private struct EndScreen: View {
         } else if let bonus = state.bonusOffer, let line = state[bonus.slots[0]] {
             offer(bonus, line)
         } else {
-            let questions = session.questions(now: now).count
+            let questions = host.model.verdict.questions.count
             Ring(full: 1, color: Paint.finished)
             if questions > 0 {
                 Words("Saved", 32, .white, .bold).at(78)
@@ -322,14 +322,14 @@ private struct EndScreen: View {
         WatchButton(title: "Finish", place: .upper, isGo: true) {
             host.move {
                 host.model.perform(.declinedBonus)
-                if session.questions(now: now).isEmpty { host.model.finish() }
+                if host.model.verdict.questions.isEmpty { host.model.finish() }
             }
         }
         WatchButton(title: "Start bonus", place: .lower) { host.move { host.model.perform(.startedBonus(bonus)) } }
     }
 
     @ViewBuilder private var goingUp: some View {
-        let up = session.nextTime(now: now).filter { $0.upFrom != nil }
+        let up = host.model.verdict.goingUp
         if up.count == 1, let weight = up[0].weight {
             Words("\(up[0].exercise.shortTitle) up to \(up[0].exercise.shortLabel(weight))", 18, Paint.finished, .bold).at(144)
         } else if up.count == 2 {

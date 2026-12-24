@@ -100,7 +100,7 @@ final class WatchHost {
         let state = model.session?.state
         if let fix, state?.lastLogged != fix.ref { self.fix = nil }
         if fix != nil, case .running = state?.phase { fix = nil }
-        if nextWeight != nil, model.session?.machineQuestion(now: model.now()) == nil { nextWeight = nil }
+        if nextWeight != nil, model.verdict.machineQuestion == nil { nextWeight = nil }
         guard !isDemo else { return }
         link.send()
         if let state {

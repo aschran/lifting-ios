@@ -5,7 +5,10 @@ import Observation
 /// of reach, and tells it everything later.
 @MainActor @Observable
 public final class WatchModel {
-    public private(set) var session: Session?
+    public private(set) var session: Session? {
+        didSet { verdict = Verdict(session, now: now()) }
+    }
+    public private(set) var verdict = Verdict(nil, now: .distantPast)
     /// "B: upper", for the screen shown between workouts.
     public private(set) var nextWorkout: String?
     /// True after finishing, until the phone starts another workout.
@@ -34,6 +37,7 @@ public final class WatchModel {
         for id in store.journals() { journals[id] = store.events(of: id) }
         choose()
         if let state = session?.state, let running = state.running { draftReps = state[running.ref.slot]?.usualReps ?? 0 }
+        verdict = Verdict(session, now: now())
     }
 
     /// Shows the newest workout that is still going.

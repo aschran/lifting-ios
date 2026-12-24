@@ -55,6 +55,26 @@ import Testing
         #expect(gym.phone.log.workouts.count == 1)
     }
 
+    @Test func theVerdictKeepsUpWithEveryChange() throws {
+        let gym = try Gym()
+        gym.skipTo(.b)
+        gym.phone.start()
+        gym.act(.phone, .changedWeight(.benchB, 180))
+        while let ref = gym.state.current?.ref {
+            gym.lift(left: ref.slot == .row ? 4 : nil)
+            for (session, verdict) in [(gym.phone.session!, gym.phone.verdict), (gym.watch.session!, gym.watch.verdict)] {
+                #expect(verdict.machineQuestion == session.machineQuestion(now: gym.time))
+                #expect(verdict.questions == (session.state.phase == .ended ? session.questions(now: gym.time) : []))
+            }
+        }
+        #expect(gym.phone.verdict.questions.count == 1)
+        gym.restartPhone()
+        gym.restartWatch()
+        #expect(gym.phone.verdict.questions.count == 1 && gym.watch.verdict.questions.count == 1)
+        gym.phone.finish()
+        #expect(gym.phone.verdict == Verdict(nil, now: gym.time))
+    }
+
     @Test func aRestartInTheMiddleKeepsEverything() throws {
         let gym = try Gym()
         gym.phone.start()

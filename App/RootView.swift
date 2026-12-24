@@ -142,7 +142,7 @@ private struct NowBar: View {
         switch state.phase {
         case .running, .rest: break
         default:
-            if let question = session.machineQuestion(now: now) { return "Next \(question.exercise.shortTitle.lowercased()) weight?" }
+            if let question = host.phone.verdict.machineQuestion { return "Next \(question.exercise.shortTitle.lowercased()) weight?" }
         }
         guard let current = state.current, let line = state[current.ref.slot] else { return "Workout" }
         return "\(line.exercise.shortTitle), set \(current.ref.number)"
@@ -155,7 +155,7 @@ private struct NowBar: View {
         case .rest(let rest): return (rest.end <= now ? "Rest over " : "Rest ") + clockText(until: rest.end, now: now)
         case .ended:
             if state.isEmpty { return "Nothing logged" }
-            let questions = session.questions(now: now).count
+            let questions = host.phone.verdict.questions.count
             return questions > 0 ? count(questions, "question") : "All done"
         default: return ""
         }

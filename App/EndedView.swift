@@ -19,7 +19,7 @@ struct EndedView: View {
                 undoEnd
                 doneRows
             } else {
-                let questions = session.questions(now: now)
+                let questions = phone.verdict.questions
                 Text(questions.isEmpty ? "All done" : count(questions.count, "quick question")).size(23, .bold)
                     .accessibilityAddTraits(.isHeader)
                 Text("\(count(state.doneCount)) · \(minutes) min · saved").second()
@@ -40,7 +40,7 @@ struct EndedView: View {
     }
 
     private var doneRows: some View {
-        let question = session.machineQuestion(now: host.phone.now())
+        let question = host.phone.verdict.machineQuestion
         return VStack(spacing: 8) {
             ForEach(state.order.filter(state.isDone)) { station in
                 DoneRow(station: station, state: state, opened: $opened,

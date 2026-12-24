@@ -29,8 +29,13 @@ public struct Memory: Codable, Equatable, Sendable {
 /// Everything the phone app does, without any screens.
 @MainActor @Observable
 public final class PhoneModel {
-    public private(set) var log: TrainingLog
-    public private(set) var session: Session?
+    public private(set) var log: TrainingLog {
+        didSet { coachCache = nil }
+    }
+    public private(set) var session: Session? {
+        didSet { verdict = Verdict(session, now: now()) }
+    }
+    public private(set) var verdict = Verdict(nil, now: .distantPast)
     public private(set) var memory: Memory
     /// Shown when something couldn't be saved.
     public var saveError: String?
@@ -61,6 +66,7 @@ public final class PhoneModel {
     @ObservationIgnored private var digests: [String: String] = [:]
     @ObservationIgnored private var watchEvents: [UUID: Int] = [:]
     @ObservationIgnored private var lastJournal: UUID?
+    @ObservationIgnored private var coachCache: Coach?
     @ObservationIgnored private var planCache: (day: CalendarDay, letter: Letter, plan: WorkoutPlan)?
 
     public init(store: FileStore, keys: any KeyKeeper, http: any HTTP = Internet(), app: String,
@@ -82,6 +88,7 @@ public final class PhoneModel {
         if !log.changes.isEmpty { digests[GitHubLog.changesPath] = Self.digest(log.changes) }
         resetToday()
         if let state = session?.state, let running = state.running { draftReps = state[running.ref.slot]?.usualReps ?? 0 }
+        verdict = Verdict(session, now: now())
     }
 
     /// Picks up a workout that was going on when the app was closed, or finished without its file.
@@ -147,21 +154,29 @@ public final class PhoneModel {
 
     // MARK: - Today
 
+    /// The rules with everything saved so far.
+    private var coach: Coach {
+        if let coachCache { return coachCache }
+        let coach = log.coach
+        coachCache = coach
+        return coach
+    }
+
     public var today: CalendarDay { Stamp(now()).day }
 
     /// The chosen workout's plan.
     public var plan: WorkoutPlan {
         let day = today
         if let planCache, planCache.day == day, planCache.letter == letter { return planCache.plan }
-        let plan = log.coach.plan(on: day, letter: letter)
+        let plan = coach.plan(on: day, letter: letter)
         planCache = (day, letter, plan)
         return plan
     }
 
-    public var nextLetter: Letter { log.coach.nextLetter }
+    public var nextLetter: Letter { coach.nextLetter }
 
     private func resetToday() {
-        letter = log.coach.nextLetter
+        letter = coach.nextLetter
         backHurts = nil
         resetList()
     }
@@ -394,11 +409,11 @@ public final class PhoneModel {
 
     /// For My weights and Next time.
     public func nextWeight(_ slot: Slot, _ exercise: Exercise) -> Prescription? {
-        log.coach.plan(for: slot, on: today).prescription(for: exercise)
+        coach.plan(for: slot, on: today).prescription(for: exercise)
     }
 
     /// The weight an exercise stands at, on hold or not, before any lighter comeback. `nil` if never found.
-    public func savedWeight(_ slot: Slot, _ exercise: Exercise) -> Double? { log.coach.savedWeight(slot, exercise) }
+    public func savedWeight(_ slot: Slot, _ exercise: Exercise) -> Double? { coach.savedWeight(slot, exercise) }
 
     /// Counts today if that exercise hasn't started, otherwise next time.
     /// - Returns: whether it counts today.
@@ -449,12 +464,12 @@ public final class PhoneModel {
     /// - Returns: whether it changed what comes next.
     @discardableResult
     public func edit(_ workout: UUID, _ slot: Slot, _ change: (inout ExerciseRecord) -> Void) -> Bool {
-        let before = log.coach
+        let before = coach
         var new = log
         new.edit(workout, slot, change)
         guard new != log, let file = new[workout] else { return false }
         save(file)
-        let after = log.coach
+        let after = coach
         let isDifferent = Program.slots.contains {
             before.plan(for: $0.slot, on: today).prescription?.target != after.plan(for: $0.slot, on: today).prescription?.target
         }
@@ -505,7 +520,7 @@ public final class PhoneModel {
 
     /// The four-week breaks going on now.
     public var backBreaks: BackAdvice {
-        let coach = log.coach
+        let coach = coach
         return BackAdvice(breaks: [Slot.squat, .hipExtension].compactMap { slot in
             coach.plan(for: slot, on: today).returns.map { (Program.rules(for: slot).exercise, $0) }
         })

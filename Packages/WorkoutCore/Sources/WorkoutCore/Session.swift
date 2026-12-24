@@ -189,6 +189,24 @@ public struct Session: Sendable {
     }
 }
 
+/// What the rules make of a workout, worked out once after each change instead of on every redraw.
+public struct Verdict: Equatable, Sendable {
+    /// Asked right after a machine exercise.
+    public internal(set) var machineQuestion: MachineQuestion?
+    /// Only once every main set is done.
+    public internal(set) var questions: [EndQuestion] = []
+    public internal(set) var goingUp: [NextTime] = []
+
+    init(_ session: Session?, now: Date) {
+        guard let session else { return }
+        machineQuestion = session.machineQuestion(now: now)
+        if session.state.phase == .ended && !session.state.isEmpty {
+            questions = session.questions(now: now)
+            goingUp = session.nextTime(now: now).filter { $0.upFrom != nil }
+        }
+    }
+}
+
 extension SlotPlan {
     /// How an exercise stands, whether it is the plan or the replacement.
     public func prescription(for exercise: Exercise) -> Prescription? {

@@ -36,7 +36,7 @@ struct WorkoutView: View {
 
     private func list(_ session: Session) -> some View {
         let state = session.state, phone = host.phone
-        let question = session.machineQuestion(now: phone.now())
+        let question = phone.verdict.machineQuestion
         return VStack(alignment: .leading, spacing: 11) {
             HStack {
                 Text(state.beginning.plan.letter.title).size(23, .bold).accessibilityAddTraits(.isHeader)
