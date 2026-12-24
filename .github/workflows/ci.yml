@@ -32,7 +32,7 @@ jobs:
     needs: test
     if: needs.test.outputs.needs-mac == 'true'
     runs-on: xcode-27
-    timeout-minutes: 125
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -48,7 +48,9 @@ jobs:
       - name: Photograph the phone's screens
         if: ${{ !cancelled() && steps.apps.outcome == 'success' }}
         run: scripts/screenshots.sh phone
-        timeout-minutes: 40
+        env:
+          MINUTES: 32 # then it stops by itself
+        timeout-minutes: 37
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always() # already here, in case the Mac doesn't get to the end
         timeout-minutes: 5
@@ -59,10 +61,14 @@ jobs:
       - name: Tap through the phone's screens
         if: ${{ !cancelled() && steps.apps.outcome == 'success' }}
         run: scripts/screenshots.sh tests
-        timeout-minutes: 25
+        env:
+          MINUTES: 22
+        timeout-minutes: 26
       - name: Photograph the Watch's screens
         if: ${{ !cancelled() && steps.apps.outcome == 'success' }}
         run: scripts/screenshots.sh watch
+        env:
+          MINUTES: 18
         timeout-minutes: 22
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         if: always() # the pictures help most when something failed
@@ -70,4 +76,20 @@ jobs:
         with:
           name: screenshots
           path: build/screenshots
+          retention-days: 30
+      # Last, because the Mac may not manage everything.
+      - name: Photograph the phone with large text
+        if: ${{ !cancelled() && steps.apps.outcome == 'success' }}
+        run: scripts/screenshots.sh large
+        env:
+          MINUTES: 14
+        timeout-minutes: 17
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        timeout-minutes: 5
+        with:
+          name: screenshots-large
+          path: |
+            build/screenshots/large
+            build/screenshots/report.txt
           retention-days: 30
