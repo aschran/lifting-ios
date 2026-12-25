@@ -107,7 +107,9 @@ struct StationList<Row: View>: View {
             .padding(.horizontal, 12).padding(.vertical, 7)
             .background(drag.problem == nil ? Paint.blue : Paint.warning, in: .rect(cornerRadius: 12))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .alignmentGuide(.top) { $0[.bottom] + 6 }
+            // Without a height of its own, it reaches up from the exercise's top edge.
+            .frame(height: 0, alignment: .bottom)
+            .offset(y: -6)
     }
 
     private struct Line: Shape {
