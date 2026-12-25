@@ -350,6 +350,7 @@ public final class PhoneModel {
 
     /// Whether a button that moves the workout on should work. Not within a second of a screen change.
     public func allowsTap() -> Bool { session.map { taps.allows($0.state, now: now()) } ?? true }
+    public func allowsTapInPopUp() -> Bool { session.map { taps.allows($0.state, now: now(), isFixing: popUpFix != nil) } ?? true }
 
     public func startFixInPopUp() {
         guard let ref = session?.state.lastLogged, let done = session?.state.set(ref)?.performance else { return }

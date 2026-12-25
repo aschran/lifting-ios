@@ -65,7 +65,10 @@ final class AppHost {
     }
 
     func open() {
-        PopUpActions.perform = { [unowned self] in act($0) }
+        PopUpActions.perform = { [unowned self] in
+            act($0)
+            await popUp.finish()
+        }
         connectModel()
         #if DEBUG
         if isDemo {
@@ -147,7 +150,7 @@ final class AppHost {
     // MARK: Pop-up
 
     private func act(_ action: PopUpAction) {
-        guard phone.allowsTap() || { if case .changeReps = action { true } else { false } }() else { return }
+        guard phone.allowsTapInPopUp() || { if case .changeReps = action { true } else { false } }() else { return }
         // Until the pop-up shows it.
         keepAwake(for: 2)
         switch action {

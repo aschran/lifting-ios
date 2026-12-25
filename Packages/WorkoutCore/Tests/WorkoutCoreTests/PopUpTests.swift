@@ -53,6 +53,26 @@ import Testing
         }
     }
 
+    /// Start lights up 15 seconds after a set. That doesn't change "Fix last set", so it mustn't swallow a fix.
+    @Test func aFixIsSavedWhileStartLightsUp() throws {
+        let gym = try Gym()
+        gym.phone.start()
+        let ref = gym.lift(8)
+        guard case .rest(let rest) = gym.state.phase else { return }
+        for change in [rest.lockedUntil, rest.end] {
+            gym.time = change - 3
+            gym.phone.startFixInPopUp()
+            #expect(!gym.phone.allowsTapInPopUp() && !gym.phone.allowsTap())
+            gym.time = change + 0.5
+            #expect(gym.phone.allowsTapInPopUp())
+            #expect(gym.watch.allowsTap(isFixing: true))
+            #expect(!gym.phone.allowsTap() && !gym.watch.allowsTap())
+            gym.phone.fixInPopUp(repsLeft: 1)
+            #expect(gym.state.set(ref)?.performance?.repsLeft == 1)
+            #expect(!gym.phone.allowsTapInPopUp())
+        }
+    }
+
     @Test func progressInWords() throws {
         let gym = try Gym()
         #expect(ProgressSummary(gym.phone.log, .squat) == nil)

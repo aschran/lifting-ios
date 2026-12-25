@@ -15,8 +15,8 @@ struct PopUpAttributes: ActivityAttributes {
 /// in the app, which fills this in when it opens.
 @MainActor
 enum PopUpActions {
-    static var perform: (PopUpAction) -> Void = { _ in }
-    static func run(_ action: PopUpAction) { perform(action) }
+    static var perform: @MainActor (PopUpAction) async -> Void = { _ in }
+    static func run(_ action: PopUpAction) async { await perform(action) }
 }
 
 enum PopUpAction: Sendable {

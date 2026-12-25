@@ -152,7 +152,7 @@ final class WatchHost {
 
     /// For buttons that move the workout on: not within a second of a screen change.
     func move(_ action: () -> Void) {
-        if model.allowsTap() { action() }
+        if model.allowsTap(isFixing: fix != nil) { action() }
     }
 
     func openFix() {

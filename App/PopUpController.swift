@@ -16,6 +16,9 @@ final class PopUpController {
         }
     }
 
+    /// Waits until the pop-up shows the last change. The system may pause the app right after a button's work.
+    func finish() async { await queue?.value }
+
     func update(_ popUp: PopUp?, workout: String, now: Date) {
         let isRunning = !Activity<PopUpAttributes>.activities.isEmpty
         guard let popUp else {

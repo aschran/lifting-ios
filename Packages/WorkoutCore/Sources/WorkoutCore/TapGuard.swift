@@ -11,10 +11,11 @@ struct TapGuard {
         if old.phase != new.phase || old.current != new.current || old.completion != new.completion { changedAt = now }
     }
 
-    func allows(_ state: WorkoutState, now: Date) -> Bool {
+    /// - Parameter isFixing: "Fix last set" is open, which the clock doesn't change.
+    func allows(_ state: WorkoutState, now: Date, isFixing: Bool = false) -> Bool {
         var changes = [changedAt]
         // These change the screen by themselves.
-        if case .rest(let rest) = state.phase { changes += [rest.end, rest.lockedUntil] }
+        if !isFixing, case .rest(let rest) = state.phase { changes += [rest.end, rest.lockedUntil] }
         return !changes.contains { (0..<Self.pause).contains(now.timeIntervalSince($0)) }
     }
 }

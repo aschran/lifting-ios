@@ -138,6 +138,8 @@ final class WorkoutUITests: XCTestCase {
         func tapHere(_ name: String, then shot: String) {
             let button = home.buttons[name].firstMatch
             XCTAssertTrue(button.waitForExistence(timeout: 10), "No \(name) in the pop-up")
+            // Taps within a second of a change are ignored.
+            Thread.sleep(forTimeInterval: 1.1)
             button.tap()
             Thread.sleep(forTimeInterval: 3)
             picture(shot)

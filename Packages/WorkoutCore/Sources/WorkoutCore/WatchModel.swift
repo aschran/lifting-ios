@@ -87,8 +87,10 @@ public final class WatchModel {
     }
 
     /// Whether a button that moves the workout on should work. Not within a second of a screen change.
-    public func allowsTap() -> Bool {
+    /// - Parameter isFixing: "Fix last set" is open, which the clock doesn't change.
+    public func allowsTap(isFixing: Bool = false) -> Bool {
         guard let state = session?.state else { return true }
+        if isFixing { return taps.allows(state, now: now(), isFixing: true) }
         // "Bench done" also moves on by itself.
         let movedOn = state.completion.map { now().timeIntervalSince($0.at + Self.doneTime) } ?? -1
         return taps.allows(state, now: now()) && !(0..<TapGuard.pause).contains(movedOn)
