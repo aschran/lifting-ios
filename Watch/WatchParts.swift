@@ -14,6 +14,8 @@ enum Paint {
 
 /// Everything is placed as on the design's 208 × 248 canvas, and scaled to the real screen.
 struct Canvas208<Content: View>: View {
+    /// Without a value that changes, SwiftUI thinks that nothing did, and every clock on it stands still.
+    let now: Date
     @ViewBuilder let content: () -> Content
 
     var body: some View {

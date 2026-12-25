@@ -9,8 +9,10 @@ struct WatchRoot: View {
     var body: some View {
         @Bindable var model = host.model
         // Once a second is enough for the clocks, the ring and the changes at 15 seconds and at zero.
-        TimelineView(.periodic(from: anchor, by: 1)) { _ in
-            Canvas208 { screen(now: host.model.now()) }
+        TimelineView(.periodic(from: anchor, by: 1)) { context in
+            // watchOS may draw a moment ahead of time. Made-up workouts have a clock of their own.
+            let now = host.isDemo ? host.model.now() : max(context.date, host.model.now())
+            Canvas208(now: now) { screen(now: now) }
         }
         .alert("Not saved", isPresented: $model.saveError) { Button("OK") {} } message: { Text("The Watch is full. Log this set on your phone.") }
     }
@@ -105,8 +107,6 @@ private struct StartButton: View {
 
     var body: some View {
         WatchButton(title: title, place: .lower, isGo: isGo, isOff: isOff) { host.move { host.model.startSet(timed: true) } }
-            // Double pinch.
-            .handGestureShortcut(.primaryAction, isEnabled: !isOff)
     }
 }
 

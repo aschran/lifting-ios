@@ -10,7 +10,7 @@ DERIVED=build/simulator
 mkdir -p "$OUT/phone" "$OUT/large" "$OUT/watch"
 
 PHONE_SCREENS="first1 first2 first3 first4 today today-lighter today-gentle today-back today-photos warmup ready lifting
-  rest-start rest rest-over order picked machine pair finding questions all-done bonus nothing next-time
+  rest-start rest rest-over order dragging dragging-poor picked machine pair finding questions all-done bonus nothing next-time
   history history-detail tabs-rest tabs-over progress settings log log-disconnect popup popup-more
   sheet-weight sheet-set sheet-station sheet-wrong sheet-hurts sheet-hurt-after sheet-busy sheet-skip sheet-why sheet-short sheet-end
   sheet-delete sheet-days sheet-back sheet-earlier sheet-advice sheet-weights sheet-base sheet-next
@@ -151,6 +151,18 @@ shoot() { # udid, bundle id, folder, prefix, screens
   limit 30 xcrun simctl terminate "$id" "$bundle" || true
 }
 
+# Whether the clock runs, and Start lights up 15 seconds after a set. One picture can't show that.
+runs() { # udid, bundle id, folder, screen
+  local time
+  limit 60 xcrun simctl launch --terminate-running-process "$1" "$2" -demo "$4" >/dev/null || { failed=1; return; }
+  sleep 6
+  for time in 1 2 3; do
+    limit 30 xcrun simctl io "$1" screenshot --type=png "$3/runs$time.png" >/dev/null 2>&1 || true
+    sleep $((time * 6 - 3)) # after 3 and 9 more seconds
+  done
+  if cmp -s "$3/runs1.png" "$3/runs2.png" || cmp -s "$3/runs2.png" "$3/runs3.png"; then say "The clock STANDS STILL"; failed=1; else say "The clock runs"; fi
+}
+
 POPUP_TEST=LiftingUITests/WorkoutUITests/testTheTimerPopUp
 run_tests() { # name, which tests
   rm -rf /tmp/lifting-shots; mkdir -p /tmp/lifting-shots # simulated apps can write here
@@ -214,6 +226,7 @@ watch)
   # shellcheck disable=SC2086
   boot "$watch" "$DERIVED/Build/Products/Debug-watchsimulator/LiftingWatch.app" com.schran.lifting.watchkitapp $UNUSED $WIDGETS
   shoot "$watch" com.schran.lifting.watchkitapp "$OUT/watch" watch- $WATCH_SCREENS
+  runs "$watch" com.schran.lifting.watchkitapp "$OUT/watch" watch-rest-start
   ;;
 esac
 [[ $1 == start || $1 == phone ]] || limit 90 xcrun simctl shutdown all || true # the tests go on with the phone

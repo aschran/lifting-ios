@@ -5,9 +5,9 @@ import XCTest
 final class WorkoutUITests: XCTestCase {
     override func setUp() async throws { continueAfterFailure = false }
 
-    private func launch(_ demo: String) -> XCUIApplication {
+    private func launch(_ demo: String, _ more: [String] = []) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-demo", demo]
+        app.launchArguments = ["-demo", demo] + more
         app.launch()
         return app
     }
@@ -171,5 +171,30 @@ final class WorkoutUITests: XCTestCase {
             forDuration: 0.2, thenDragTo: to.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.5)),
             withVelocity: .slow, thenHoldForDuration: 0.2)
         sees(app, "Put the order back")
+    }
+
+    /// With large text, the end of the list is below the screen.
+    func testDraggingToTheEdgeScrolls() {
+        let app = launch("dragging-far", ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL"])
+        let handles = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Reorder'"))
+        XCTAssertTrue(handles.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(handles.element(boundBy: 2).isHittable, "Everything fits, so this tests nothing")
+        app.swipeDown()
+        let from = handles.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.2, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.86)),
+                   withVelocity: .slow, thenHoldForDuration: 4)
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertTrue(handles.element(boundBy: 2).label.hasPrefix("Reorder Bench"), handles.element(boundBy: 2).label)
+        picture("dragged-far")
+    }
+
+    /// Clocks and buttons change without a tap.
+    func testTheRestClockRuns() {
+        let app = launch("rest-start")
+        let start = app.buttons["Start early"].firstMatch
+        XCTAssertTrue(start.waitForExistence(timeout: 10))
+        XCTAssertFalse(start.isEnabled)
+        Thread.sleep(forTimeInterval: 16)
+        XCTAssertTrue(start.isEnabled)
     }
 }

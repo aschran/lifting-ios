@@ -137,6 +137,12 @@ final class Demo {
             gym.go(daysAgo: 0)
             phone.choose(.b)
         case "today-gentle": phone.choose(.b)
+        case "dragging", "dragging-poor", "dragging-far":
+            gym.past()
+            phone.choose(name == "dragging" ? .a : .b)
+            phone.start()
+            for _ in 0..<2 { gym.lift() }
+            gym.wait(45)
         case "today-back":
             gym.past()
             phone.choose(.b)
