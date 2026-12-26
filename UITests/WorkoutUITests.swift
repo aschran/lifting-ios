@@ -171,6 +171,13 @@ final class WorkoutUITests: XCTestCase {
         picture("zero-open")
         Thread.sleep(forTimeInterval: 6)
         picture("zero-open-later")
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
+        Thread.sleep(forTimeInterval: 3)
+        // Notifications show it as the locked screen does.
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.005)).press(
+            forDuration: 0.1, thenDragTo: home.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.8)))
+        Thread.sleep(forTimeInterval: 3)
+        picture("zero-locked")
     }
 
     /// Saved with the other pictures of the screens.

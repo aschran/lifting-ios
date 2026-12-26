@@ -27,25 +27,34 @@ extension PopUp {
 struct PopUpClock: View {
     let popUp: PopUp
     let isOver: Bool
+    var side = TextAlignment.trailing
+    /// The phone is locked and its screen dimmed. Then iOS writes some timers out in words, which don't fit.
+    @Environment(\.isLuminanceReduced) private var isDimmed
 
     var body: some View {
         Group {
             switch popUp.mode {
-            case .resting(_, let end, _): rest(end)
-            case .fixing(let end): if let end { rest(end) }
-            case .lifting(let start): if let start { Text(start, style: .timer) } else { Text("–") }
+            case .resting(let start, let end, _): rest(start, end)
+            case .fixing(let end): if let end { rest(.now, end) }
+            case .lifting(let start): if let start { since(start) } else { Text("–") }
             case .ready: Image(systemName: "chevron.right")
             case .done: Image(systemName: "checkmark")
             }
         }
         .monospacedDigit()
         .fontWeight(.bold)
-        .multilineTextAlignment(.trailing)
+        .multilineTextAlignment(side)
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
     }
 
-    @ViewBuilder private func rest(_ end: Date) -> some View {
+    private func since(_ start: Date) -> Text { Text(timerInterval: start...start.addingTimeInterval(86400), countsDown: false) }
+
+    @ViewBuilder private func rest(_ start: Date, _ end: Date) -> some View {
         if isOver || end <= .now {
-            Text("+\(Text(end, style: .timer))").foregroundStyle(PopUpPaint.go)
+            Text("+\(since(end))").foregroundStyle(PopUpPaint.go)
+        } else if isDimmed {
+            Text(timerInterval: min(start, end)...end, countsDown: true)
         } else {
             // Goes on counting up after zero, even if nothing redraws this then.
             Text(end, style: .timer)
@@ -65,9 +74,9 @@ struct PopUpLockScreen: View {
                 Text(popUp.shortLabel(isOver: isOver)).foregroundStyle(PopUpPaint.second)
             }
             HStack(alignment: .firstTextBaseline) {
-                PopUpClock(popUp: popUp, isOver: isOver).font(.system(size: 34)).multilineTextAlignment(.leading)
+                PopUpClock(popUp: popUp, isOver: isOver, side: .leading).font(.system(size: 34))
                 Spacer()
-                Text(popUp.mode == .done ? popUp.target : "◎ \(popUp.target)").font(.system(size: 18, weight: .bold))
+                Text(popUp.mode == .done ? popUp.target : "◎ \(popUp.target)").font(.system(size: 18, weight: .bold)).fixedSize()
             }
         }
         .foregroundStyle(.white)
