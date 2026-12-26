@@ -163,14 +163,16 @@ runs() { # udid, bundle id, folder, screen
   if cmp -s "$3/runs1.png" "$3/runs2.png" || cmp -s "$3/runs2.png" "$3/runs3.png"; then say "The clock STANDS STILL"; failed=1; else say "The clock runs"; fi
 }
 
-POPUP_TEST=LiftingUITests/WorkoutUITests/testTheTimerPopUp
-run_tests() { # name, which tests
+POPUP_TESTS="testTheTimerPopUp testTheTimerPopUpAfterZero"
+choose() { local test; for test in $POPUP_TESTS; do echo "-$1-testing:LiftingUITests/WorkoutUITests/$test"; done; }
+run_tests() { # name, which tests...
+  local name=$1; shift
   rm -rf /tmp/lifting-shots; mkdir -p /tmp/lifting-shots # simulated apps can write here
   limit $((DEADLINE - SECONDS - 60)) xcodebuild test-without-building -project Lifting.xcodeproj -scheme Lifting -destination "id=$phone" \
-    -derivedDataPath "$DERIVED" -parallel-testing-enabled NO -test-timeouts-enabled YES "$2" \
-    -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 400 >"$OUT/$1.log" 2>&1 || failed=1
-  cp -R /tmp/lifting-shots "$OUT/$1"
-  grep -E "error:|Test Case .*(passed|failed)|\*\* TEST" "$OUT/$1.log" || tail -30 "$OUT/$1.log"
+    -derivedDataPath "$DERIVED" -parallel-testing-enabled NO -test-timeouts-enabled YES "$@" \
+    -default-test-execution-time-allowance 300 -maximum-test-execution-time-allowance 400 >"$OUT/$name.log" 2>&1 || failed=1
+  cp -R /tmp/lifting-shots "$OUT/$name"
+  grep -E "error:|Test Case .*(passed|failed)|\*\* TEST" "$OUT/$name.log" || tail -30 "$OUT/$name.log"
 }
 
 # Kept with the pictures, because the log of a job that dies is lost.
@@ -208,12 +210,16 @@ phone)
   # shellcheck disable=SC2086
   shoot "$phone" com.schran.lifting "$OUT/phone" "" $PHONE_SCREENS
   ;;
-tests) run_tests tests "-skip-testing:$POPUP_TEST" ;;
+tests)
+  # shellcheck disable=SC2046
+  run_tests tests $(choose skip)
+  ;;
 popup)
   # The pop-up needs the service that also draws all widgets, so it goes on its own.
   # shellcheck disable=SC2086
   boot "$phone" "$DERIVED/Build/Products/Debug-iphonesimulator/Lifting.app" com.schran.lifting $UNUSED
-  run_tests popup "-only-testing:$POPUP_TEST"
+  # shellcheck disable=SC2046
+  run_tests popup $(choose only)
   ;;
 large)
   # shellcheck disable=SC2086

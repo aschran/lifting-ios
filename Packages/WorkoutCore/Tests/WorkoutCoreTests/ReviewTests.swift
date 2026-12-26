@@ -332,9 +332,9 @@ import FoundationNetworking
         let done = try #require(gym.watch.session?.state.completion?.at)
         gym.time = done + 14.5
         #expect(gym.watch.allowsTap())
-        gym.time = done + 15.5
+        gym.time = done + 15.2
         #expect(!gym.watch.allowsTap())
-        gym.time = done + 16
+        gym.time = done + 15.45
         #expect(gym.watch.allowsTap())
     }
 

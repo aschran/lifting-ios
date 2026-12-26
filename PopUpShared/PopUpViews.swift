@@ -31,8 +31,8 @@ struct PopUpClock: View {
     var body: some View {
         Group {
             switch popUp.mode {
-            case .resting(let start, let end, _): rest(start, end)
-            case .fixing(let end): if let end { rest(.now, end) }
+            case .resting(_, let end, _): rest(end)
+            case .fixing(let end): if let end { rest(end) }
             case .lifting(let start): if let start { Text(start, style: .timer) } else { Text("–") }
             case .ready: Image(systemName: "chevron.right")
             case .done: Image(systemName: "checkmark")
@@ -43,11 +43,12 @@ struct PopUpClock: View {
         .multilineTextAlignment(.trailing)
     }
 
-    @ViewBuilder private func rest(_ start: Date, _ end: Date) -> some View {
+    @ViewBuilder private func rest(_ end: Date) -> some View {
         if isOver || end <= .now {
             Text("+\(Text(end, style: .timer))").foregroundStyle(PopUpPaint.go)
         } else {
-            Text(timerInterval: min(start, end)...end, countsDown: true)
+            // Goes on counting up after zero, even if nothing redraws this then.
+            Text(end, style: .timer)
         }
     }
 }

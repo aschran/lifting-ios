@@ -98,8 +98,8 @@ struct WatchButton: View {
     }
 }
 
-/// Around the edge, starting at the top and emptying as the rest runs out. It leaves a gap for the time of day,
-/// which watchOS always shows in the corner.
+/// Around the edge. It leaves a gap for the time of day, which watchOS always shows in the corner. The line starts
+/// right after that gap, goes all the way around to it, and empties from its end as the rest runs out.
 struct Ring: View {
     /// From 0 to 1.
     let full: Double
@@ -117,9 +117,11 @@ struct Ring: View {
     }
 
     private func part(_ full: Double, _ color: Color) -> some View {
-        ZStack {
-            Edge().trim(from: 0, to: min(full, Self.gap.from)).stroke(color, style: Self.line)
-            if full > Self.gap.to { Edge().trim(from: Self.gap.to, to: full).stroke(color, style: Self.line) }
+        // The path itself starts at the top, a little before the gap.
+        let end = Self.gap.to + max(0, full) * (1 - Self.gap.to + Self.gap.from)
+        return ZStack {
+            if full > 0 { Edge().trim(from: Self.gap.to, to: min(1, end)).stroke(color, style: Self.line) }
+            if end > 1 { Edge().trim(from: 0, to: end - 1).stroke(color, style: Self.line) }
         }
     }
 

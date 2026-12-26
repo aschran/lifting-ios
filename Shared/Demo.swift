@@ -183,11 +183,11 @@ final class Demo {
             gym.lift(8)
             gym.lift(7)
             gym.wait(155)
-        case "island":
-            // The last set ended 20 seconds ago by the real clock.
+        case "island", "island-zero":
+            // The last set ended 20 seconds ago by the real clock, or 90.
             gym.past()
             phone.choose(.b)
-            gym.go(daysAgo: 246 / 86400)
+            gym.go(daysAgo: (name == "island" ? 246 : 316) / 86400)
             phone.start()
             gym.lift(8)
             gym.lift(7)

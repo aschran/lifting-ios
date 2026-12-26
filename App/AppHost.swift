@@ -78,8 +78,10 @@ final class AppHost {
         #endif
         link = Link(outgoing: { [unowned self] in phone.message() }, incoming: { [unowned self] in
             // Enough time to save, answer and update the pop-up when woken in the background.
-            keepAwake(for: 1)
+            keepAwake(for: 2)
             phone.receive($0)
+            // The Watch also sends when a rest is over, with nothing new in it.
+            popUp.update(phone.popUp, workout: workoutTitle, now: phone.now())
         })
         link.reachabilityChanged = { [unowned self] in updateNotifications() }
         link.open()
@@ -118,9 +120,9 @@ final class AppHost {
     /// The real pop-up with a made-up workout, for a test that holds it open.
     private func showDemoPopUp() {
         #if DEBUG
-        guard Demo.requested?.name == "island" else { return }
+        guard Demo.requested?.name.hasPrefix("island") == true else { return }
         popUp.update(phone.popUp, workout: workoutTitle, now: phone.now())
-        if let rest = currentRest, rest.isLocked(at: phone.now()) { popUpAfterLock(rest.lockedUntil) }
+        updatePopUpLater()
         #endif
     }
 
@@ -135,8 +137,7 @@ final class AppHost {
         link.send()
         popUp.update(phone.popUp, workout: workoutTitle, now: phone.now())
         updateNotifications()
-        // Covers the change after 15 seconds and the upload, when the app is in the background.
-        if let rest = currentRest, rest.isLocked(at: phone.now()) { popUpAfterLock(rest.lockedUntil) }
+        updatePopUpLater()
         if phone.session == nil && phone.waiting > 0 {
             keepAwake(for: 25)
             Task { await phone.upload() }
@@ -163,16 +164,20 @@ final class AppHost {
         }
     }
 
-    @ObservationIgnored private var lockTask: Task<Void, Never>?
+    @ObservationIgnored private var popUpTask: Task<Void, Never>?
 
-    /// Lights up Start after 15 seconds.
-    private func popUpAfterLock(_ date: Date) {
-        lockTask?.cancel()
-        let wait = date.timeIntervalSince(phone.now()) + 0.05
-        keepAwake(for: wait + 1)
-        lockTask = Task {
-            try? await Task.sleep(for: .seconds(wait))
-            if !Task.isCancelled { popUp.update(phone.popUp, workout: workoutTitle, now: phone.now()) }
+    /// Lights up Start after 15 seconds, and turns the clock around at zero. In the background, the app can only stay
+    /// awake for the first one. For the second one, the Watch wakes it.
+    private func updatePopUpLater() {
+        popUpTask?.cancel()
+        guard let rest = currentRest else { return }
+        if rest.isLocked(at: phone.now()) { keepAwake(for: rest.lockedUntil.timeIntervalSince(phone.now()) + 1) }
+        popUpTask = Task {
+            for date in [rest.lockedUntil, rest.end] where date > phone.now() {
+                try? await Task.sleep(for: .seconds(date.timeIntervalSince(phone.now()) + 0.05))
+                if Task.isCancelled { return }
+                popUp.update(phone.popUp, workout: workoutTitle, now: phone.now())
+            }
         }
     }
 

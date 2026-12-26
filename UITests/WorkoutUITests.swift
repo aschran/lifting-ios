@@ -157,6 +157,22 @@ final class WorkoutUITests: XCTestCase {
         sees(app, "8 reps · 1 RIR")
     }
 
+    /// The pop-up goes on counting after zero, with the app in the background.
+    func testTheTimerPopUpAfterZero() {
+        let app = launch("island-zero")
+        XCTAssertTrue(app.buttons["start-set"].waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 2)
+        XCUIDevice.shared.press(.home)
+        Thread.sleep(forTimeInterval: 70)
+        picture("zero-closed")
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5)
+        Thread.sleep(forTimeInterval: 2)
+        picture("zero-open")
+        Thread.sleep(forTimeInterval: 6)
+        picture("zero-open-later")
+    }
+
     /// Saved with the other pictures of the screens.
     private func picture(_ name: String) {
         try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(filePath: "/tmp/lifting-shots/\(name).png"))

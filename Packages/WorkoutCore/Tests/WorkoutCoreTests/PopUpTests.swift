@@ -42,13 +42,13 @@ import Testing
         gym.lift()
         #expect(!gym.phone.allowsTap())
         #expect(!gym.watch.allowsTap())
-        gym.wait(1)
+        gym.wait(0.45)
         #expect(gym.phone.allowsTap())
         guard case .rest(let rest) = gym.state.phase else { return }
         for change in [rest.lockedUntil, rest.end] {
-            gym.time = change + 0.5
+            gym.time = change + 0.2
             #expect(!gym.phone.allowsTap())
-            gym.time = change + 1
+            gym.time = change + 0.45
             #expect(gym.phone.allowsTap())
         }
     }
@@ -63,7 +63,7 @@ import Testing
             gym.time = change - 3
             gym.phone.startFixInPopUp()
             #expect(!gym.phone.allowsTapInPopUp() && !gym.phone.allowsTap())
-            gym.time = change + 0.5
+            gym.time = change + 0.2
             #expect(gym.phone.allowsTapInPopUp())
             #expect(gym.watch.allowsTap(isFixing: true))
             #expect(!gym.phone.allowsTap() && !gym.watch.allowsTap())
@@ -71,6 +71,24 @@ import Testing
             #expect(gym.state.set(ref)?.performance?.repsLeft == 1)
             #expect(!gym.phone.allowsTapInPopUp())
         }
+    }
+
+    /// The system doesn't redraw the pop-up at zero, so it has to be told.
+    @Test func thePopUpKnowsThatRestIsOver() throws {
+        let gym = try Gym()
+        gym.phone.start()
+        gym.lift()
+        guard case .rest(let rest) = gym.state.phase else { return }
+        gym.time = rest.end - 5
+        let before = gym.phone.popUp
+        #expect(before?.isOver == nil)
+        gym.time = rest.end
+        #expect(gym.phone.popUp?.isOver == true && gym.phone.popUp != before)
+        gym.lift()
+        #expect(gym.phone.popUp?.isOver == nil)
+        // One saved by an older version can still be read.
+        let old = try JSONEncoder().encode(before)
+        #expect(try JSONDecoder().decode(PopUp.self, from: old) == before)
     }
 
     @Test func progressInWords() throws {

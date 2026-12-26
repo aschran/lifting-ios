@@ -125,6 +125,8 @@ final class WatchHost {
             for buzz in buzzes {
                 try? await Task.sleep(for: .seconds(max(0, buzz.at.timeIntervalSince(model.now()))))
                 if Task.isCancelled { return }
+                // Wakes the phone app, so that its pop-up changes at zero too.
+                if buzz.kind == .restOver { link.send(again: true) }
                 await play(buzz.kind)
             }
             // A forgotten workout ends by itself.
@@ -150,7 +152,7 @@ final class WatchHost {
 
     // MARK: Buttons
 
-    /// For buttons that move the workout on: not within a second of a screen change.
+    /// For buttons that move the workout on: not right after a screen change.
     func move(_ action: () -> Void) {
         if model.allowsTap(isFixing: fix != nil) { action() }
     }

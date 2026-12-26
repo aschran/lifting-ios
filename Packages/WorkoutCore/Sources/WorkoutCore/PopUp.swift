@@ -28,6 +28,8 @@ public struct PopUp: Codable, Hashable, Sendable {
     public var reps: Int
     /// The button with the outline.
     public var repsLeft: Int
+    /// The rest is over. `nil` means no. Set when the app is awake then, because the system often doesn't redraw by itself.
+    public var isOver: Bool?
 
     public init(mode: Mode, title: String, target: String, saved: String, reps: Int, repsLeft: Int) {
         self.mode = mode
@@ -55,6 +57,8 @@ extension PhoneModel {
         case .running(let running): result.mode = .lifting(start: running.start)
         case .rest(let rest):
             result.mode = .resting(start: rest.start, end: rest.end, isLocked: rest.isLocked(at: now()))
+            // The Watch's clock may be a moment ahead when it says so.
+            if rest.end <= now() + 1 { result.isOver = true }
             if let fix = popUpFix, let done = state[fix.ref.slot] {
                 result.mode = .fixing(restEnd: rest.end)
                 result.title = "Fix last set"

@@ -86,7 +86,7 @@ public final class WatchModel {
         if let running = state.running, running.ref != before.running?.ref { draftReps = state[running.ref.slot]?.usualReps ?? 0 }
     }
 
-    /// Whether a button that moves the workout on should work. Not within a second of a screen change.
+    /// Whether a button that moves the workout on should work. Not right after a screen change.
     /// - Parameter isFixing: "Fix last set" is open, which the clock doesn't change.
     public func allowsTap(isFixing: Bool = false) -> Bool {
         guard let state = session?.state else { return true }

@@ -348,7 +348,7 @@ public final class PhoneModel {
         if before.phase != state.phase { popUpFix = nil }
     }
 
-    /// Whether a button that moves the workout on should work. Not within a second of a screen change.
+    /// Whether a button that moves the workout on should work. Not right after a screen change.
     public func allowsTap() -> Bool { session.map { taps.allows($0.state, now: now()) } ?? true }
     public func allowsTapInPopUp() -> Bool { session.map { taps.allows($0.state, now: now(), isFixing: popUpFix != nil) } ?? true }
 

@@ -2,7 +2,7 @@ import Foundation
 
 /// Ignores taps that arrive just after the screen changed, so a double tap can't log the next set too.
 struct TapGuard {
-    static let pause: TimeInterval = 1
+    static let pause: TimeInterval = 0.4
     private var changedAt = Date.distantPast
 
     mutating func changed(now: Date) { changedAt = now }
